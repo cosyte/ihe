@@ -94,6 +94,7 @@
     "test": "cosyte-process test",
     "test:watch": "cosyte-process test --watch",
     "test:coverage": "cosyte-process test --coverage",
+    "test:property": "vitest run test/property",
     "test:perf": "vitest run --config vitest.perf.config.ts",
     "quality:check": "cosyte-ratchet check --skip mutation",
     "quality:mutation": "cosyte-ratchet check --skip coverage",

@@ -1,0 +1,27 @@
+name: Nightly properties
+
+# The property suites at depth: every property under test/property/ runs 10,000 cases instead of a
+# pull request's 100 (COSYTE_PROPERTY_RUNS, read by the runners in @cosyte/test-utils).
+# vitest.config.ts scales each test's time budget with that depth. Each property prints the seed it
+# ran from; a failure prints the seed and path that replay it, and the shared job keeps each one in
+# its summary and in the `property-run` artifact.
+
+on:
+  schedule:
+    # 04:47 UTC. An odd minute: GitHub delays scheduled runs at the start of every hour.
+    - cron: "47 4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  nightly:
+    uses: cosyte/.github/.github/workflows/nightly-properties.yml@ee3e8abed80294c3bb6bfcb4a6e54330be2df8b1 # workflows-2026-11-28-ee3e8abed802
+    with:
+      test-cmd: "pnpm test:property"
+      property-runs: "10000"

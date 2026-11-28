@@ -17,7 +17,8 @@ pnpm test
 ## The gate
 
 Run it from the repository root before a push, after `git add`: the PHI scan and the dash gate read
-tracked files. CI runs the first block on Node 22, 24 and 26, in this order.
+tracked files. CI runs the first block on Node 22, 24 and 26 on Linux, Windows and macOS, in this
+order, and runs the tests under Bun and Deno too.
 
 ```sh
 pnpm install --frozen-lockfile

@@ -15,12 +15,15 @@ permissions:
 
 jobs:
   # Universal gates from the shared pipeline (typecheck, lint, format, test, coverage, build, attw,
-  # dual ESM/CJS smoke, actionlint) on Node 22, 24 and 26: we claim only the lines CI runs. Every
-  # shared workflow is called at one published `workflows-*` reference, pinned by its commit with the
-  # name beside it, and all of them move together; @cosyte/process's trigger surface accepts any
-  # published reference for codeql and scorecard. A job that calls a reusable workflow cannot carry
-  # `timeout-minutes`; the shared workflow sets it on its own jobs. Repo-specific extra jobs (e.g. an
-  # examples smoke, a starter-kit build) are added on top of this caller, never instead of it.
+  # dual ESM/CJS smoke, actionlint) on Node 22, 24 and 26 on Linux, Windows and macOS, and under Bun
+  # and Deno: we claim only what CI runs. On a pull request the coverage ratchet holds every changed
+  # line to quality-floor.json, mutation tests the changed source files, and the scaling gate runs
+  # `pnpm test:perf`. Every shared workflow is called at one published `workflows-*` reference,
+  # pinned by its commit with the name beside it, and all of them move together; @cosyte/process's
+  # trigger surface accepts any published reference for codeql and scorecard. A job that calls a
+  # reusable workflow cannot carry `timeout-minutes`; the shared workflow sets it on its own jobs.
+  # Repo-specific extra jobs (e.g. an examples smoke, a starter-kit build) are added on top of this
+  # caller, never instead of it.
   # The template ships a PHI scanner (scripts/phi-scan.ts), so the shared pipeline's optional
   # PHI-scan step is switched on. NOTE: the scaffolded scanner is a STARTER. It detects only
   # cross-cutting SSN/email shapes until you add structured, field-level detection for this
@@ -29,7 +32,13 @@ jobs:
     uses: cosyte/.github/.github/workflows/ci.yml@ee3e8abed80294c3bb6bfcb4a6e54330be2df8b1 # workflows-2026-11-28-ee3e8abed802
     with:
       node-versions: '["22", "24", "26"]'
+      os: '["ubuntu-latest", "windows-latest", "macos-latest"]'
       run-phi-scan: true
+      run-bun: true
+      run-deno: true
+      run-coverage-ratchet: true
+      run-mutation: true
+      run-scaling-gate: true
 
   # The release pull request check, `cosyte-release-pr` from @cosyte/script-utils. Two defects
   # reached our libraries' Version Packages pull requests after the change behind each had merged
