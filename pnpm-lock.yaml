@@ -29,11 +29,11 @@ importers:
         specifier: ^0.1.8
         version: 0.1.8(@types/node@22.20.5)(postcss@8.5.32)(tsx@4.21.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(yaml@2.9.1)
       '@cosyte/script-utils':
-        specifier: ^0.1.16
-        version: 0.1.16
+        specifier: ^0.1.17
+        version: 0.1.17
       '@cosyte/test-utils':
-        specifier: ^0.1.3
-        version: 0.1.5(fast-check@4.10.3)
+        specifier: ^0.1.7
+        version: 0.1.7(fast-check@4.10.3)
       '@cosyte/tsconfig':
         specifier: ^0.1.2
         version: 0.1.2
@@ -42,7 +42,7 @@ importers:
         version: 0.1.3(tsup@9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1))
       '@cosyte/vitest-config':
         specifier: ^0.1.6
-        version: 0.1.6(@cosyte/script-utils@0.1.16)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)
+        version: 0.1.6(@cosyte/script-utils@0.1.17)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)
       '@stryker-mutator/core':
         specifier: 10.1.1
         version: 10.1.1(@types/node@22.20.5)
@@ -388,13 +388,13 @@ packages:
     engines: {node: '>=22.22.2'}
     hasBin: true
 
-  '@cosyte/script-utils@0.1.16':
-    resolution: {integrity: sha512-ixZ5a1b1PBdAuc7M5J7F5CJ8rPjBu3gr/SRp25Jc7Hyxd/0Ztf57X27042JEfa14V273mVOl4/NzR7RpmyAqeQ==}
+  '@cosyte/script-utils@0.1.17':
+    resolution: {integrity: sha512-Jc4N2Z8/Q2M97M2AK9+bdgOUln8ST4xPZWM1wprQ7eekw4Tlq6zE8W+qV6WQreVRkL+DbUnh+ELvOJgcUAjz9A==}
     engines: {node: '>=22.14'}
     hasBin: true
 
-  '@cosyte/test-utils@0.1.5':
-    resolution: {integrity: sha512-mRtD3vHthHYCsKKNwrtiJK+Y5BI02eItUay94NOGskl8CESJb2/Z07rtdxzX0rseisWpAt79xDowG/DnDKLc7w==}
+  '@cosyte/test-utils@0.1.7':
+    resolution: {integrity: sha512-2kWqBKpUGnp+5pwFCD0KGZEj24PmKCNViuz+X0o+4CdJejgB9KpELgGVyECELcGSGkyAuEJPRhF6n3MET/0R+Q==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       fast-check: ^3.0.0 || ^4.0.0
@@ -3284,9 +3284,9 @@ snapshots:
       - vite
       - yaml
 
-  '@cosyte/script-utils@0.1.16': {}
+  '@cosyte/script-utils@0.1.17': {}
 
-  '@cosyte/test-utils@0.1.5(fast-check@4.10.3)':
+  '@cosyte/test-utils@0.1.7(fast-check@4.10.3)':
     dependencies:
       fast-check: 4.10.3
 
@@ -3296,13 +3296,13 @@ snapshots:
     dependencies:
       tsup: 9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1)
 
-  '@cosyte/vitest-config@0.1.6(@cosyte/script-utils@0.1.16)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)':
+  '@cosyte/vitest-config@0.1.6(@cosyte/script-utils@0.1.17)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)':
     dependencies:
       '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1)
       vitest: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
     optionalDependencies:
-      '@cosyte/script-utils': 0.1.16
+      '@cosyte/script-utils': 0.1.17
       '@stryker-mutator/core': 10.1.1(@types/node@22.20.5)
       '@stryker-mutator/vitest-runner': 10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0)
       typescript: 5.9.3
