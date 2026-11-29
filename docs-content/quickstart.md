@@ -1,49 +1,71 @@
 ---
 id: quickstart
 title: Quickstart
-description: "Parse a IHE cross-community exchange message with @cosyte/ihe and read its fields and warnings."
-sidebar_position: 1
+sidebar_label: Quickstart
+description: "Parse a IHE cross-community exchange payload with @cosyte/ihe and read the warnings the lenient parser reports."
 ---
 
 # Quickstart
 
-Parse a IHE cross-community exchange payload and read the result in a few lines. `@cosyte/ihe` is **lenient by default**
-(Postel's Law): real-world, vendor-quirky input parses into a value plus a list of tolerance
-**warnings**, rather than throwing.
+Parse a IHE cross-community exchange payload and read the result. The parse is lenient by default: input with a known
+deviation parses, and the deviation comes back as a warning on the document rather than a thrown
+error.
 
 ## Parse a payload
 
 ```ts runnable
 import { parseIhe } from "@cosyte/ihe";
 
-// Replace this with a real IHE cross-community exchange message once the parser lands; on clean input the lenient
-// parser recovers nothing, so `warnings` is empty.
-const { value, warnings } = parseIhe("");
+const document = parseIhe("ABC|1|2\rDEF|3\r");
 
-warnings; // => []
+document.segments.length; // => 2
+document.segments[0]?.fields[1]; // => "1"
+document.warnings.length; // => 0
 ```
 
-`parseIhe` always returns a `{ value, warnings }` pair. Each warning carries a **stable code**
-you can branch on without it churning between releases:
+## Branch on a warning code
 
-```ts
-import { parseIhe, WARNING_CODES } from "@cosyte/ihe";
+Each warning carries a stable code from `IHE_WARNING_CODES`, so a branch on it keeps
+working from one release to the next. The set of codes can grow in any release, so keep a default
+branch:
 
-const { warnings } = parseIhe(raw);
+```ts runnable
+import { parseIhe, IHE_WARNING_CODES } from "@cosyte/ihe";
 
-for (const w of warnings) {
-  if (w.code === WARNING_CODES.EXAMPLE_TOLERATED_DEVIATION) {
-    // handle the tolerated deviation
+const { warnings } = parseIhe("ABC|1\r\rDEF|2\r");
+
+let empty = 0;
+for (const warning of warnings) {
+  switch (warning.code) {
+    case IHE_WARNING_CODES.IHE_EMPTY_SEGMENT:
+      empty += 1;
+      break;
+    default:
+      break;
   }
 }
+
+empty; // => 1
 ```
 
-> **About runnable examples.** The first block above is tagged ` ```ts runnable `: the docs
-> build extracts it, runs it against the package, and asserts the `// =>` result, so a documented
-> example can never silently drift from the code. Tag a fence `runnable` only once its `// =>`
-> assertions match the shipped behavior; leave illustrative fragments as a plain ` ```ts ` block.
+## Refuse a deviation
+
+`strict: true` throws a `IheParseError` at the first warning, with that warning's code:
+
+```ts runnable
+import { parseIhe, IheParseError } from "@cosyte/ihe";
+
+let code: string | undefined;
+try {
+  parseIhe("ABC|1\r\rDEF|2\r", { strict: true });
+} catch (error) {
+  if (error instanceof IheParseError) code = error.code;
+}
+
+code; // => "IHE_EMPTY_SEGMENT"
+```
 
 ## Next
 
-- [Core concepts](./concepts-archetype): the parser archetype and the tolerance model.
-- **API Reference**: every export, generated from source.
+- [Handle the warnings a parse reports](./handle-parse-warnings.md).
+- [Tolerance and warnings](./tolerance-and-warnings.md): what a parse tolerates, and what throws.

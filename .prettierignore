@@ -27,6 +27,14 @@ yarn.lock
 dist/
 coverage/
 
+# The generated API reference: `pnpm check:docs-reference` compares these pages byte for byte
+# with what `cosyte-docs-reference` writes, so the formatter must never touch them.
+docs-content/api/
+
+# Mutation testing output (also in .gitignore)
+reports/
+.stryker-tmp/
+
 # Dependencies (also in .gitignore; prettier additionally skips node_modules by default)
 node_modules/
 .pnpm-store/

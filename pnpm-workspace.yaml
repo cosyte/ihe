@@ -22,6 +22,11 @@
 # delaying updates by 24 hours will most likely prevent you from installing a bad version"
 # (https://pnpm.io/supply-chain-security).
 minimumReleaseAge: 1440
+
+# First-party packages are exempt from the floor, as in config's own pnpm-workspace.yaml and every
+# library. Without this a new repo cannot install a @cosyte package on the day it is published,
+# which is when its own toolchain most needs it. Every third-party package keeps the floor.
+# config's test/scaffold-repo-standards.test.ts holds this list equal to config's own.
 minimumReleaseAgeExclude:
   # reason: first-party @cosyte package, exempt from the floor by operator decision
   - "@cosyte/*"

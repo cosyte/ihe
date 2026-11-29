@@ -7,24 +7,24 @@
 
 # @cosyte/ihe
 
-> IHE cross-community exchange for Node.js and TypeScript: lenient on parse, spec-clean on emit.
+> IHE cross-community exchange for Node.js and TypeScript: lenient on parse, faithful on emit.
 
 [![npm version](https://img.shields.io/npm/v/@cosyte/ihe.svg)](https://www.npmjs.com/package/@cosyte/ihe)
 [![CI](https://img.shields.io/github/actions/workflow/status/cosyte/ihe/ci.yml?branch=main&label=CI)](https://github.com/cosyte/ihe/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/cosyte/ihe/blob/main/LICENSE)
-[![Node](https://img.shields.io/badge/node-%3E%3D22-brightgreen.svg)](https://nodejs.org)
+[![Node](https://img.shields.io/badge/node-%3E%3D22.0.0-brightgreen.svg)](https://nodejs.org)
 
 ## Why this exists
 
 Real-world IHE cross-community exchange messages depart from the specification in vendor-specific ways. `@cosyte/ihe`
 reads them leniently, turning each quirk into a warning with a stable code instead of a failure,
-and writes spec-clean output, so a quirk does not travel downstream on a round trip. It follows
-the Cosyte parser archetype and mirrors the API of [`@cosyte/hl7`](https://github.com/cosyte/hl7).
+and writes back what it read, so a parse and a serialize change nothing downstream. It follows the
+contract every Cosyte format parser shares, as [`@cosyte/hl7`](https://github.com/cosyte/hl7) does.
 
 ## Status
 
 Pre-alpha, on the 0.0.x line, and not yet published to npm. Nothing here reads or writes an IHE
-message yet: this repository holds the scaffold only, and the API below is a placeholder.
+message yet: the grammar the parser reads is a placeholder until the standard's own replaces it.
 
 What we plan to build here, in the open:
 
@@ -47,14 +47,17 @@ Node 22 or later. No runtime dependencies.
 ## Usage
 
 ```ts
-import { parseIhe } from "@cosyte/ihe";
+import { parseIhe, serializeIhe } from "@cosyte/ihe";
 
-const result = parseIhe(raw);
+const raw = "ABC|1|2\r\rDEF|3\r";
+const document = parseIhe(raw);
 
-result.warnings; // stable, positional tolerance warnings: a quirk never throws
+document.warnings.map((warning) => warning.code); // => ["IHE_EMPTY_SEGMENT"]
+serializeIhe(document) === raw; // => true
 ```
 
-The parser is lenient by default: vendor quirks become warnings, not failures.
+The parser is lenient by default: vendor quirks become warnings, not failures. `strict: true`
+throws at the first warning instead.
 
 ## Documentation
 

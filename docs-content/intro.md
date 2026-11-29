@@ -1,40 +1,24 @@
 ---
 id: intro
-title: Getting started
-description: "What @cosyte/ihe is, the parser archetype it follows, and where to start."
-sidebar_position: 1
+title: Introduction
+sidebar_label: Introduction
+description: "What @cosyte/ihe is, the parser contract it follows, and where to start reading."
 ---
 
 # @cosyte/ihe
 
-Parse real-world, vendor-quirky IHE cross-community exchange and pull fields out in one line, without reading the spec.
-`@cosyte/ihe` is a zero-dependency TypeScript toolkit following the Cosyte parser archetype: a lenient
-parser, an immutable model, a spec-clean serializer, and a profile system for vendor quirks. It
-mirrors the API shape of the reference parser, `@cosyte/hl7`.
+`@cosyte/ihe` is our IHE cross-community exchange parser for Node.js and TypeScript, with no runtime dependencies. It
+follows the contract every Cosyte format parser shares: a parse is lenient by default, the document
+it returns carries what it tolerated as warnings with stable codes, and what it cannot recover from
+throws a coded error. `strict: true` turns the first warning into that error, a vendor profile
+shapes the parse, and the serializer writes back what was read.
 
-> **Status:** pre-alpha (`0.0.x`), not yet published to npm. This page describes the scaffold; the
-> real parser lands in subsequent phases.
+The package is new, and [Limitations](./limitations.md) says what this release does not do yet.
 
-## Install
+## Where to start
 
-```bash
-npm install @cosyte/ihe
-```
-
-## Parse a message
-
-```ts
-import { parseIhe } from "@cosyte/ihe";
-
-const result = parseIhe(raw);
-
-result.warnings; // stable, positional tolerance warnings
-```
-
-The parser is **lenient by default** (vendor quirks become warnings, not failures) while the
-serializer always emits spec-clean output (Postel's Law). A `{ strict: true }` mode (to be added)
-escalates every tolerated deviation to a thrown error.
-
-## Next
-
-- Read the **API reference** for every export, generated from source.
+- [Installation](./installation.md): add the package and import it from ESM or CommonJS.
+- [Quickstart](./quickstart.md): parse a payload and read what it reports.
+- [Parse your first message](./parse-your-first-message.md): the same steps, one at a time.
+- [Tolerance and warnings](./tolerance-and-warnings.md): why a parse warns rather than throws.
+- The API reference: every export, generated from the source.
