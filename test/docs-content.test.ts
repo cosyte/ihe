@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { beforeAll } from "vitest";
 
@@ -19,12 +20,18 @@ import { docSnippetSuite } from "@cosyte/vitest-config/snippets";
 const root = join(import.meta.dirname, "..");
 
 beforeAll(() => {
-  execFileSync("pnpm", ["build"], { cwd: root, stdio: "inherit" });
+  // On Windows `pnpm` is a `.cmd` shim, which Node starts only through a shell.
+  execFileSync("pnpm", ["build"], {
+    cwd: root,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
 }, 120_000);
 
 docSnippetSuite({
   docsDir: join(root, "docs-content"),
   every: true,
+  // A file URL, not a path: on Windows the loader reads an absolute path's drive letter as a scheme.
   resolve: (specifier) =>
-    specifier === "@cosyte/ihe" ? join(root, "dist", "index.mjs") : undefined,
+    specifier === "@cosyte/ihe" ? pathToFileURL(join(root, "dist", "index.mjs")).href : undefined,
 });
