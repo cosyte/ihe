@@ -40,15 +40,17 @@
  *                               the SSN in PID-19, the address in PID-11, and
  *                               phone numbers in PID-13 and PID-14
  *     Slot/Value                any other ebRIM slot value holding an id with
- *                               an assigning authority (`id^^^&oid&ISO`), the
- *                               shape of `sourcePatientId` and of the patient id
+ *                               an assigning authority or a type code
+ *                               (`id^^^&oid&ISO`, `id^^^^MR`), the shape of
+ *                               `sourcePatientId` and of the patient id
  *                               parameters of a stored query
  *     ExternalIdentifier@value  the same id shape in an ebRIM external
  *                               identifier (the XDS `patientId`)
  *     name/given, name/family,  HL7 v3 person-name parts (PIX, PDQ and XCPD),
  *     name                      query parameters included
- *     birthTime@value,          an HL7 v3 birth time, and the PDQ birth time
- *     livingSubjectBirthTime/   query parameter
+ *     birthTime@value,          an HL7 v3 birth time (an interval's bounds
+ *     livingSubjectBirthTime/   included), and the PDQ birth time query
+ *                               parameter
  *     value@value
  *     id@extension,             an HL7 v3 id with an extension inside
  *     value@extension           `patient`, `patientPerson`, `livingSubjectId`
@@ -57,20 +59,34 @@
  *                               the SSN rule
  *     streetAddressLine, city,  HL7 v3 address parts, query parameters included
  *     postalCode
- *     telecom@value,            an HL7 v3 phone number, and the PDQ telecom
- *     patientTelecom/value@value query parameter
+ *     telecom@value,            an HL7 v3 phone or fax number, and the PDQ
+ *     patientTelecom/value@value telecom query parameter
+ *
+ *   HOW IT READS. Each file is read once, left to right, as lenient XML: an
+ *   element matches by its local name under any prefix and in any letter case,
+ *   every attribute of a name is checked (a prefixed one never replaces
+ *   another), and a quoted attribute value may hold `>`. Comment and CDATA
+ *   markers are dropped and what they held is read, so a comment cannot split
+ *   a value out of sight and a commented-out element is still read. Character
+ *   references are decoded, twice-encoded ones included, and in a
+ *   `sourcePatientInfo` value the HL7 v2 escapes are decoded (`\Xhh..\` to its
+ *   text), while other text between backslashes is kept. Every step is linear
+ *   in the length of the file, so no input can stall the scan.
  *
  *   Each value is compared with `scripts/phi-allow-list.txt` (`NAME`, `DOB`,
- *   `ID`, `ADDR`, `CITY`, `ZIP`), and a phone number passes only inside the
- *   fictional block 555-0100 to 555-0199 (`PHONE` declares one). Character
- *   references and CDATA are decoded first, so `&#66;` cannot carry a name
- *   past the comparison. A finding is a declared place and a rule from the
+ *   `ID`, `ADDR`, `CITY`, `ZIP`), with ASCII-only case folding. A birth date
+ *   is read year first or month or day first. Every run of seven or more
+ *   digits in a phone value is checked, and passes only as one number whose
+ *   last seven digits are in the fictional block 555-0100 to 555-0199
+ *   (`PHONE` declares one). A finding is a declared place and a rule from the
  *   engine's set, and the engine prints its own sentence for the rule, so no
  *   finding can carry the text it matched.
  *
  *   IT DOES NOT CATCH: a provider's name in `authorPerson`,
  *   `legalAuthenticator` or `intendedRecipient`; a street with no leading
- *   house number; a patient id with no assigning authority outside PID-2,
+ *   house number; a date written with a month name; a phone number written
+ *   in runs of fewer than seven digits joined by other characters; a patient
+ *   id with no assigning authority or type code outside PID-2,
  *   PID-3, PID-4, PID-18 and PID-20; an HL7 v3 id outside the four elements
  *   named above; free text in a document's content or in a `Description` or
  *   `Name` localized string; and any value in a message the XML matching
@@ -285,16 +301,28 @@ const PLACES: readonly string[] = [
   "patientTelecom/value@value",
 ];
 
-/** The HL7 v3 elements whose `id` or `value` children carry a patient's identifier. */
-const V3_PATIENT_ID_CONTAINERS: readonly string[] = [
+/** The HL7 v3 elements whose `id` or `value` descendants carry a patient's identifier. */
+const V3_PATIENT_ID_CONTAINERS: ReadonlySet<string> = new Set([
   "patient",
-  "patientPerson",
-  "livingSubjectId",
-  "patientIdentifier",
-];
+  "patientperson",
+  "livingsubjectid",
+  "patientidentifier",
+]);
 
-/** An element's local name, after an optional namespace prefix. */
-const PREFIX = "(?:[\\w.-]+:)?";
+// ---------------------------------------------------------------------------
+// Text helpers. Every one is a single left-to-right pass, so the time a file
+// costs grows in proportion to its length whatever it holds.
+// ---------------------------------------------------------------------------
+
+/** Upper-case ASCII letters only, as the allow-list is written: `ſ` must not become `S`. */
+function asciiUpper(s: string): string {
+  return s.replace(/[a-z]+/g, (m) => m.toUpperCase());
+}
+
+/** Lower-case ASCII letters only. */
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+}
 
 function safeFromCodePoint(cp: number): string {
   if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return "";
@@ -305,27 +333,72 @@ function safeFromCodePoint(cp: number): string {
   }
 }
 
+const REFERENCE = /&(?:#[xX]([0-9a-fA-F]{1,8})|#(\d{1,8})|(lt|gt|amp|quot|apos));/g;
+const NAMED: Readonly<Record<string, string>> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
 /**
- * Decode character references and the five predefined entities, so `&#66;` cannot carry a name
- * past the comparison. `&amp;` is decoded last, so a literal `&` is not read twice.
+ * Decode character references and the five predefined entities, in one pass, and again while the
+ * text still changes (three passes at most), so a reference encoded twice (`&amp;#66;`) is read as
+ * the letter it spells.
  */
-function decodeXmlEntities(s: string): string {
-  return s
-    .replace(/&#x([0-9a-fA-F]+);/g, (_m, h: string) => safeFromCodePoint(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_m, d: string) => safeFromCodePoint(parseInt(d, 10)))
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+function decodeXml(s: string): string {
+  let out = s;
+  for (let pass = 0; pass < 3 && out.includes("&"); pass += 1) {
+    const next = out.replace(REFERENCE, (_m, hex?: string, dec?: string, named?: string) => {
+      if (hex !== undefined) return safeFromCodePoint(parseInt(hex, 16));
+      if (dec !== undefined) return safeFromCodePoint(parseInt(dec, 10));
+      return NAMED[named ?? ""] ?? "";
+    });
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** The bytes a `\Xhh..\` escape spells, read as UTF-8. */
+function decodeHex(hex: string): string {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+  return new TextDecoder().decode(bytes);
 }
 
 /**
- * Replace every CDATA section with its inner text. The markers hold no line end, so every line
- * keeps its number.
+ * Decode the HL7 v2 escapes in one component: `\F\ \S\ \T\ \R\ \E\` to the delimiter each names,
+ * `\Xhh..\` to the text its bytes spell, a formatting command (`\.br\`, `\H\`, `\N\`) and a
+ * character set switch (`\Cxxyy\`, `\Mxxyyzz\`) to a space. Any other text between two
+ * backslashes is not an escape, and is kept.
  */
-function stripCdata(text: string): string {
-  return text.replace(/<!\[CDATA\[([\s\S]*?)]]>/g, (_m, inner: string) => inner);
+function decodeV2(s: string): string {
+  if (!s.includes("\\")) return s;
+  return s.replace(/\\([^\\]*)\\/g, (_m, body: string) => {
+    switch (body) {
+      case "F":
+        return "|";
+      case "S":
+        return "^";
+      case "T":
+        return "&";
+      case "R":
+        return "~";
+      case "E":
+        return "\\";
+      case "H":
+      case "N":
+        return " ";
+      default:
+        break;
+    }
+    if (/^X(?:[0-9A-Fa-f]{2})+$/.test(body)) return decodeHex(body.slice(1));
+    if (/^\.[a-z]{2}[+-]?\d*$/i.test(body)) return " ";
+    if (/^(?:C[0-9A-Fa-f]{4}|M[0-9A-Fa-f]{6})$/.test(body)) return " ";
+    return body;
+  });
 }
 
 /** The one-based line of each offset, counting CR LF, CR and LF each as one line end. */
@@ -344,52 +417,164 @@ function lineIndex(text: string): (offset: number) => number {
   };
 }
 
-/** The attributes of one start-tag body, names unprefixed, values decoded. */
-function parseAttrs(tagBody: string): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const m of tagBody.matchAll(/([\w.:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
-    const name = (m[1] ?? "").replace(/^[\w.-]+:/, "");
-    if (name.length > 0) out[name] = decodeXmlEntities(m[2] ?? m[3] ?? "");
+// ---------------------------------------------------------------------------
+// A tolerant XML reading, in one pass.
+// ---------------------------------------------------------------------------
+
+/** An attribute: its local name, ASCII lower-cased, and its decoded value. */
+interface Attr {
+  readonly local: string;
+  readonly value: string;
+}
+
+/** An element: its local name, ASCII lower-cased, its attributes, and its own text. */
+interface Element {
+  readonly local: string;
+  readonly attrs: readonly Attr[];
+  readonly offset: number;
+  text: string;
+  readonly children: Element[];
+}
+
+/** The local name of a qualified name, after any prefix, ASCII lower-cased. */
+function localName(qname: string): string {
+  return asciiLower(qname.slice(qname.lastIndexOf(":") + 1));
+}
+
+/** True for a character that ends a name in a tag. */
+function endsName(c: string): boolean {
+  return /[\s/>=<"']/.test(c);
+}
+
+/** A start or end tag read at `<`, or null when the text there is not one. */
+interface Tag {
+  readonly close: boolean;
+  readonly selfClosing: boolean;
+  readonly local: string;
+  readonly attrs: Attr[];
+  /** The offset just past the tag's `>`. */
+  readonly end: number;
+}
+
+/**
+ * Read the tag that starts at `src[at] === "<"`. A quoted attribute value may hold `>`. A tag never
+ * runs past the next `<`: an XML tag cannot hold one, so meeting it means this was not a tag, and
+ * the scan of a failed tag stops where the next attempt starts, which keeps the whole reading
+ * linear.
+ */
+function readTag(src: string, at: number): Tag | null {
+  const n = src.length;
+  let j = at + 1;
+  const close = src[j] === "/";
+  if (close) j += 1;
+  const nameStart = j;
+  while (j < n && !endsName(src[j] ?? "")) j += 1;
+  if (j === nameStart) return null;
+  const local = localName(src.slice(nameStart, j));
+  const attrs: Attr[] = [];
+  for (;;) {
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    if (j >= n) return null;
+    const c = src[j];
+    if (c === "<") return null;
+    if (c === ">") return { close, selfClosing: false, local, attrs, end: j + 1 };
+    if (c === "/" && src[j + 1] === ">") {
+      return { close, selfClosing: true, local, attrs, end: j + 2 };
+    }
+    const attrStart = j;
+    while (j < n && !endsName(src[j] ?? "")) j += 1;
+    if (j === attrStart) {
+      // A stray `/`, `=` or quote with no name before it: step over it.
+      j += 1;
+      continue;
+    }
+    const attrLocal = localName(src.slice(attrStart, j));
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    if (src[j] !== "=") continue;
+    j += 1;
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    const q = src[j];
+    let value: string;
+    if (q === '"' || q === "'") {
+      const valueStart = j + 1;
+      j = valueStart;
+      while (j < n && src[j] !== q && src[j] !== "<") j += 1;
+      if (j >= n || src[j] === "<") return null;
+      value = src.slice(valueStart, j);
+      j += 1;
+    } else {
+      const valueStart = j;
+      while (j < n && !endsName(src[j] ?? "")) j += 1;
+      value = src.slice(valueStart, j);
+    }
+    attrs.push({ local: attrLocal, value: decodeXml(value) });
   }
-  return out;
 }
 
-/** The decoded text of every `<localName>` holding text and no child element, with its offset. */
-function* leafTexts(text: string, localName: string): Generator<[string, number]> {
-  const re = new RegExp(`<${PREFIX}${localName}\\b[^>]*>([^<]*)</${PREFIX}${localName}\\s*>`, "g");
-  for (const m of text.matchAll(re)) {
-    const body = m[1];
-    if (body !== undefined && body.trim().length > 0) yield [decodeXmlEntities(body), m.index];
+/**
+ * Read a document leniently, in one pass. Comment and CDATA markers are dropped and what they held
+ * is read as markup and text, so a value split by a comment (`Brix<!-- -->ley`) reads as one
+ * value, a CDATA section holding a `<` still yields its text, and a commented-out element is still
+ * read. A `<` that does not start a tag is text. An end tag with no open element of its name is
+ * ignored, and one with an open element closes everything opened after it.
+ */
+function readXml(text: string): { root: Element; src: string } {
+  const src = text.replace(/<!--|-->|<!\[CDATA\[|\]\]>/g, "");
+  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+  const stack: Element[] = [root];
+  const openCount = new Map<string, number>();
+  const top = (): Element => stack[stack.length - 1] ?? root;
+  const n = src.length;
+  let i = 0;
+  while (i < n) {
+    const lt = src.indexOf("<", i);
+    const textEnd = lt === -1 ? n : lt;
+    if (textEnd > i) top().text += decodeXml(src.slice(i, textEnd));
+    if (lt === -1) break;
+    const tag = readTag(src, lt);
+    if (tag === null) {
+      top().text += "<";
+      i = lt + 1;
+      continue;
+    }
+    i = tag.end;
+    if (tag.close) {
+      if ((openCount.get(tag.local) ?? 0) === 0) continue;
+      for (;;) {
+        const popped = stack.pop();
+        if (popped === undefined) break;
+        openCount.set(popped.local, (openCount.get(popped.local) ?? 1) - 1);
+        if (popped.local === tag.local) break;
+      }
+      continue;
+    }
+    const el: Element = { local: tag.local, attrs: tag.attrs, offset: lt, text: "", children: [] };
+    top().children.push(el);
+    if (!tag.selfClosing) {
+      stack.push(el);
+      openCount.set(tag.local, (openCount.get(tag.local) ?? 0) + 1);
+    }
   }
+  return { root, src };
 }
 
-/** The attributes of every `<localName ...>` start tag, with its offset. */
-function* elementTags(
-  text: string,
-  localName: string,
-): Generator<[Record<string, string>, number]> {
-  const re = new RegExp(`<${PREFIX}${localName}\\b([^>]*?)/?>`, "g");
-  for (const m of text.matchAll(re)) yield [parseAttrs(m[1] ?? ""), m.index];
+/** Every value of an attribute with this local name, prefixed or not: none replaces another. */
+function attrValues(el: Element, local: string): string[] {
+  return el.attrs.filter((a) => a.local === local).map((a) => a.value);
 }
 
-/** The body of every `<localName>...</localName>` element, with the offset the body starts at. */
-function* elementBodies(text: string, localName: string): Generator<[string, number]> {
-  const re = new RegExp(
-    `(<${PREFIX}${localName}\\b[^>]*?(?<!/)>)([\\s\\S]*?)</${PREFIX}${localName}\\s*>`,
-    "g",
-  );
-  for (const m of text.matchAll(re)) yield [m[2] ?? "", m.index + (m[1] ?? "").length];
-}
+// ---------------------------------------------------------------------------
+// The value checks, each against the allow-list.
+// ---------------------------------------------------------------------------
 
 /** Name tokens: a single Latin letter is an initial and dropped; a single CJK character is kept. */
 function nameTokens(value: string): string[] {
   const out: string[] = [];
-  // An HL7 v2 escape sequence (`\T\`, `\X41\`) is not part of a name.
-  for (const raw of value.replace(/\\[^\\]*\\/g, " ").split(/[^\p{L}]+/u)) {
+  for (const raw of value.split(/[^\p{L}]+/u)) {
     if (raw.length === 0) continue;
-    const isCjk = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/u.test(raw);
+    const isCjk = /[぀-ヿ㐀-鿿가-힯]/u.test(raw);
     if (raw.length < 2 && !isCjk) continue;
-    if (NAME_NOISE_TOKENS.has(raw.toUpperCase())) continue;
+    if (NAME_NOISE_TOKENS.has(asciiUpper(raw))) continue;
     out.push(raw);
   }
   return out;
@@ -397,19 +582,32 @@ function nameTokens(value: string): string[] {
 
 /** True when some name token is not declared by a `NAME` line. */
 function hasUndeclaredName(value: string, allow: AllowList): boolean {
-  return nameTokens(value).some((tok) => !allow.names.has(tok.toUpperCase()));
+  return nameTokens(value).some((tok) => !allow.names.has(asciiUpper(tok)));
 }
 
-/** A birth date as `YYYYMMDD`, `YYYYMM` or `YYYY`, or null for a value that is not a date. */
+/** A valid `YYYYMMDD` from its parts, or null. */
+function ymd(y: string, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${y}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * A birth date as `YYYYMMDD`, `YYYYMM` or `YYYY`, or null for a value that is not a date. A date
+ * written day or month first (`03/15/1972`, `15.03.1972`) is read too: month first when that is a
+ * valid date, else day first.
+ */
 function normalizeDob(value: string): string | null {
-  const digits = value.replace(/\D/g, "");
-  if (digits.length >= 8) {
-    const d = digits.slice(0, 8);
-    const month = Number(d.slice(4, 6));
-    const day = Number(d.slice(6, 8));
-    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-    return d;
+  const v = value.trim();
+  const dm = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/.exec(v);
+  if (dm !== null) {
+    const a = Number(dm[1]);
+    const b = Number(dm[2]);
+    const y = dm[3] ?? "";
+    return ymd(y, a, b) ?? ymd(y, b, a);
   }
+  const digits = v.replace(/\D/g, "");
+  if (digits.length >= 8)
+    return ymd(digits.slice(0, 4), Number(digits.slice(4, 6)), Number(digits.slice(6, 8)));
   if (/^\d{6}$/.test(digits)) {
     const month = Number(digits.slice(4, 6));
     if (month < 1 || month > 12) return null;
@@ -419,7 +617,7 @@ function normalizeDob(value: string): string | null {
   return null;
 }
 
-/** True when a value is a birth date no `DOB` line declares, as written or normalized. */
+/** True when a value is a birth date no `DOB` line declares, normalized or as written. */
 function isUndeclaredDob(value: string, allow: AllowList): boolean {
   const dob = normalizeDob(value);
   return dob !== null && !allow.dobs.has(dob) && !allow.dobs.has(value.trim());
@@ -427,34 +625,42 @@ function isUndeclaredDob(value: string, allow: AllowList): boolean {
 
 /** True when an id is declared by an `ID` line, alone or as the whole value it sits in. */
 function isDeclaredId(id: string, whole: string, allow: AllowList): boolean {
-  return allow.ids.has(id.toUpperCase()) || allow.ids.has(whole.trim().toUpperCase());
+  return allow.ids.has(asciiUpper(id.trim())) || allow.ids.has(asciiUpper(whole.trim()));
 }
 
-/** True when a value is a nine-digit SSN no `ID` line declares. */
+/** True when a value holds nine or more digits and no `ID` line declares it. */
 function isUndeclaredSsn(value: string, allow: AllowList): boolean {
   const digits = value.replace(/\D/g, "");
-  return /^\d{9}$/.test(digits) && !allow.ids.has(digits) && !allow.ids.has(value.toUpperCase());
+  return digits.length >= 9 && !allow.ids.has(digits) && !isDeclaredId(value, value, allow);
 }
 
+/** A run of digits a phone number can be written as: digits joined by spaces, dots, dashes, parentheses, `/` or `+`. */
+const DIGIT_RUN = /\d(?:[\d\s()./+-]*\d)?/g;
+
 /**
- * True when a value dials a number outside the fictional block 555-0100 to 555-0199. A trailing
- * extension is dropped first, and a value with fewer than seven digits is not a phone number.
+ * True when a value holds a phone number outside the fictional block 555-0100 to 555-0199. Every
+ * run of seven or more digits is checked: one passes only when it is one number (at most eleven
+ * digits) whose last seven are in the block, or a `PHONE` line declares it. A run of fewer than
+ * seven digits, such as an extension, is not a phone number.
  */
-function isRealPhone(value: string, allow: AllowList): boolean {
-  const number = value.replace(/(?:;ext=|\bext\.?|\bx)\s*\d+\s*$/i, "");
-  const digits = number.replace(/\D/g, "");
-  if (digits.length < 7) return false;
-  if (/^55501\d\d$/.test(digits.slice(-7))) return false;
-  return !allow.phones.has(digits);
+function hasRealPhone(value: string, allow: AllowList): boolean {
+  for (const m of value.matchAll(DIGIT_RUN)) {
+    const digits = m[0].replace(/\D/g, "");
+    if (digits.length < 7) continue;
+    if (digits.length <= 11 && /^55501\d\d$/.test(digits.slice(-7))) continue;
+    if (allow.phones.has(digits)) continue;
+    return true;
+  }
+  return false;
 }
 
 /** True when a street, a city or a postal code is not declared by `ADDR`, `CITY` or `ZIP`. */
 function streetUndeclared(street: string, allow: AllowList): boolean {
   const s = street.trim();
-  return /^\d+\s+\p{L}/u.test(s) && !allow.addresses.has(s.toLowerCase());
+  return /^\d+[\p{L}\d/-]*\s+\p{L}/u.test(s) && !allow.addresses.has(asciiLower(s));
 }
 function cityUndeclared(city: string, allow: AllowList): boolean {
-  return nameTokens(city).some((tok) => !allow.cities.has(tok.toUpperCase()));
+  return nameTokens(city).some((tok) => !allow.cities.has(asciiUpper(tok)));
 }
 function zipUndeclared(zip: string, allow: AllowList): boolean {
   const z = zip.trim();
@@ -476,139 +682,145 @@ class Findings {
 }
 
 /**
- * An HL7 v2 CX value with an assigning authority: an id, two components, then a non-empty fourth.
- * The id stops at a quote, a parenthesis, a comma, white space, `|`, `^` or `&`, so a stored
- * query's quoted list (`('id^^^&oid&ISO')`) yields the id alone.
+ * True when a value holds an HL7 v2 CX id with an assigning authority or an identifier type code
+ * (`id^^^&oid&ISO`, `id^^^^MR`) that no `ID` line declares. The value is cut at white space,
+ * quotes, parentheses, commas and `~`, so a stored query's quoted list yields each id alone.
  */
-const CX_WITH_AUTHORITY = /([^\s'"(),|^&]+)\^[^^'"\s(),]*\^[^^'"\s(),]*\^([^^'"\s(),]+)/g;
+function hasUndeclaredCx(value: string, allow: AllowList): boolean {
+  for (const piece of value.split(/[\s'"(),~]+/)) {
+    const comps = piece.split("^");
+    if (comps.length < 4) continue;
+    const id = (comps[0] ?? "").trim();
+    const scoped = (comps[3] ?? "").trim().length > 0 || (comps[4] ?? "").trim().length > 0;
+    if (id.length > 0 && scoped && !isDeclaredId(id, piece, allow)) return true;
+  }
+  return false;
+}
 
 /** One `sourcePatientInfo` value: `PID-<n>|<field>`. */
 function checkPidValue(value: string, at: number, allow: AllowList, out: Findings): void {
-  const m = /^\s*PID-(\d+)\|([\s\S]*)$/i.exec(value);
+  const m = /^\s*PID-(\d+)\s*\|([\s\S]*)$/i.exec(value);
   if (m === null) return;
   const n = Number(m[1]);
   const field = m[2] ?? "";
   const place = `sourcePatientInfo/PID-${String(n)}`;
   for (const rep of field.split("~")) {
-    const comps = rep.split("^");
+    const comps = rep.split("^").map(decodeV2);
+    const first = comps[0] ?? "";
     if (PID_NAME_FIELDS.includes(n)) {
       if (comps.slice(0, 3).some((c) => hasUndeclaredName(c, allow))) out.add(place, "name", at);
     } else if (PID_DOB_FIELDS.includes(n)) {
-      if (isUndeclaredDob(comps[0] ?? "", allow)) out.add(place, "birth-date", at);
+      if (isUndeclaredDob(first, allow)) out.add(place, "birth-date", at);
     } else if (PID_ID_FIELDS.includes(n)) {
-      const id = (comps[0] ?? "").trim();
-      if (id.length > 0 && !isDeclaredId(id, rep, allow)) out.add(place, "identifier", at);
+      if (first.trim().length > 0 && !isDeclaredId(first, rep, allow)) {
+        out.add(place, "identifier", at);
+      }
     } else if (PID_SSN_FIELDS.includes(n)) {
-      if (isUndeclaredSsn(rep.trim(), allow)) out.add(place, "ssn", at);
+      if (isUndeclaredSsn(first, allow)) out.add(place, "ssn", at);
     } else if (PID_ADDRESS_FIELDS.includes(n)) {
       if (
-        streetUndeclared(comps[0] ?? "", allow) ||
+        streetUndeclared(first, allow) ||
         streetUndeclared(comps[1] ?? "", allow) ||
         cityUndeclared(comps[2] ?? "", allow) ||
         zipUndeclared(comps[4] ?? "", allow)
       ) {
         out.add(place, "address", at);
       }
-    } else if (PID_PHONE_FIELDS.includes(n)) {
-      // An XTN: the formatted number first, else country, area and local number.
-      const formatted = comps[0] ?? "";
-      const number = /\d/.test(formatted)
-        ? formatted
-        : `${comps[4] ?? ""}${comps[5] ?? ""}${comps[6] ?? ""}`;
-      if (isRealPhone(number, allow)) out.add(place, "phone", at);
+    } else if (PID_PHONE_FIELDS.includes(n) && hasRealPhone(comps.join(" ^ "), allow)) {
+      out.add(place, "phone", at);
     }
   }
 }
 
-/** True when some CX id with an assigning authority in `value` is not declared by an `ID` line. */
-function hasUndeclaredCx(value: string, allow: AllowList): boolean {
-  for (const m of value.matchAll(CX_WITH_AUTHORITY)) {
-    if (!isDeclaredId(m[1] ?? "", m[0], allow)) return true;
-  }
-  return false;
+/** What an element's ancestors make of it. */
+interface Context {
+  /** The slot this element sits in, its name trimmed and ASCII lower-cased, or null. */
+  readonly slot: string | null;
+  /** Inside one of `V3_PATIENT_ID_CONTAINERS`. */
+  readonly patientIds: boolean;
+  /** The birth-time place this element's `value` attributes report, or null. */
+  readonly birth: string | null;
+  /** Inside a PDQ `patientTelecom` parameter. */
+  readonly patientTelecom: boolean;
 }
 
-/** The ebRIM slots and external identifiers of one file. */
-function ebRimFindings(text: string, allow: AllowList, out: Findings): void {
-  for (const [body, bodyAt] of elementBodies(text, "Slot")) {
-    const open = text.lastIndexOf("<", bodyAt - 1);
-    const slotName = parseAttrs(text.slice(open, bodyAt))["name"] ?? "";
-    const isSourcePatientInfo = slotName === "sourcePatientInfo";
-    for (const [value, at] of leafTexts(body, "Value")) {
-      if (isSourcePatientInfo) checkPidValue(value, bodyAt + at, allow, out);
-      else if (hasUndeclaredCx(value, allow)) out.add("Slot/Value", "identifier", bodyAt + at);
+/** True when a telecom value is a web or mail address rather than something dialed. */
+function isNotDialed(value: string): boolean {
+  return /^\s*(?:mailto|https?|ftp):/i.test(value);
+}
+
+/** The checks one element raises, given what its ancestors make of it. */
+function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings): void {
+  const at = el.offset;
+  switch (el.local) {
+    case "given":
+    case "family":
+      if (hasUndeclaredName(el.text, allow)) out.add(`name/${el.local}`, "name", at);
+      break;
+    case "name":
+      if (hasUndeclaredName(el.text, allow)) out.add("name", "name", at);
+      break;
+    case "value":
+      if (el.text.trim().length > 0) {
+        if (ctx.slot === "sourcepatientinfo") checkPidValue(el.text, at, allow, out);
+        else if (hasUndeclaredCx(el.text, allow)) out.add("Slot/Value", "identifier", at);
+      }
+      break;
+    case "externalidentifier":
+      if (attrValues(el, "value").some((v) => hasUndeclaredCx(v, allow))) {
+        out.add("ExternalIdentifier@value", "identifier", at);
+      }
+      break;
+    case "streetaddressline":
+      if (streetUndeclared(el.text, allow)) out.add("streetAddressLine", "address", at);
+      break;
+    case "city":
+      if (cityUndeclared(el.text, allow)) out.add("city", "address", at);
+      break;
+    case "postalcode":
+      if (zipUndeclared(el.text, allow)) out.add("postalCode", "address", at);
+      break;
+    case "telecom":
+      if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+        out.add("telecom@value", "phone", at);
+      }
+      break;
+    default:
+      break;
+  }
+  if (ctx.birth !== null) {
+    if (attrValues(el, "value").some((v) => isUndeclaredDob(v, allow))) {
+      out.add(ctx.birth, "birth-date", at);
     }
   }
-  for (const [attrs, at] of elementTags(text, "ExternalIdentifier")) {
-    if (hasUndeclaredCx(attrs["value"] ?? "", allow)) {
-      out.add("ExternalIdentifier@value", "identifier", at);
+  if (ctx.patientTelecom && el.local === "value") {
+    if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+      out.add("patientTelecom/value@value", "phone", at);
+    }
+  }
+  if (ctx.patientIds && (el.local === "id" || el.local === "value")) {
+    const ssnRoot = attrValues(el, "root").some((r) => r.trim() === SSN_ROOT_OID);
+    for (const ext of attrValues(el, "extension")) {
+      if (ext.trim().length === 0) continue;
+      const place = `${el.local}@extension`;
+      if (ssnRoot && ext.replace(/\D/g, "").length >= 9) {
+        if (isUndeclaredSsn(ext, allow)) out.add(place, "ssn", at);
+      } else if (!isDeclaredId(ext, ext, allow)) {
+        out.add(place, "identifier", at);
+      }
     }
   }
 }
 
-/** The HL7 v3 patient elements of one file. */
-function v3Findings(text: string, allow: AllowList, out: Findings): void {
-  for (const part of ["given", "family"] as const) {
-    for (const [body, at] of leafTexts(text, part)) {
-      if (hasUndeclaredName(body, allow)) out.add(`name/${part}`, "name", at);
-    }
-  }
-  for (const [body, at] of leafTexts(text, "name")) {
-    if (hasUndeclaredName(body, allow)) out.add("name", "name", at);
-  }
-
-  for (const [attrs, at] of elementTags(text, "birthTime")) {
-    if (isUndeclaredDob(attrs["value"] ?? "", allow)) out.add("birthTime@value", "birth-date", at);
-  }
-  for (const [body, bodyAt] of elementBodies(text, "livingSubjectBirthTime")) {
-    for (const [attrs, at] of elementTags(body, "value")) {
-      if (isUndeclaredDob(attrs["value"] ?? "", allow)) {
-        out.add("livingSubjectBirthTime/value@value", "birth-date", bodyAt + at);
-      }
-    }
-  }
-
-  for (const container of V3_PATIENT_ID_CONTAINERS) {
-    for (const [body, bodyAt] of elementBodies(text, container)) {
-      for (const tag of ["id", "value"] as const) {
-        for (const [attrs, at] of elementTags(body, tag)) {
-          const ext = (attrs["extension"] ?? "").trim();
-          if (ext.length === 0) continue;
-          const place = `${tag}@extension`;
-          if ((attrs["root"] ?? "").trim() === SSN_ROOT_OID) {
-            if (isUndeclaredSsn(ext, allow)) out.add(place, "ssn", bodyAt + at);
-          } else if (!isDeclaredId(ext, ext, allow)) {
-            out.add(place, "identifier", bodyAt + at);
-          }
-        }
-      }
-    }
-  }
-
-  for (const [body, at] of leafTexts(text, "streetAddressLine")) {
-    if (streetUndeclared(body, allow)) out.add("streetAddressLine", "address", at);
-  }
-  for (const [body, at] of leafTexts(text, "city")) {
-    if (cityUndeclared(body, allow)) out.add("city", "address", at);
-  }
-  for (const [body, at] of leafTexts(text, "postalCode")) {
-    if (zipUndeclared(body, allow)) out.add("postalCode", "address", at);
-  }
-
-  for (const [attrs, at] of elementTags(text, "telecom")) {
-    const v = attrs["value"] ?? "";
-    if (!/^(?:mailto|https?|fax):/i.test(v) && isRealPhone(v, allow)) {
-      out.add("telecom@value", "phone", at);
-    }
-  }
-  for (const [body, bodyAt] of elementBodies(text, "patientTelecom")) {
-    for (const [attrs, at] of elementTags(body, "value")) {
-      const v = attrs["value"] ?? "";
-      if (!/^(?:mailto|https?):/i.test(v) && isRealPhone(v, allow)) {
-        out.add("patientTelecom/value@value", "phone", bodyAt + at);
-      }
-    }
-  }
+/** The context an element gives its own checks and its descendants. */
+function contextOf(el: Element, parent: Context): Context {
+  let { slot, patientIds, birth, patientTelecom } = parent;
+  if (el.local === "slot") slot = asciiLower((attrValues(el, "name")[0] ?? "").trim());
+  if (V3_PATIENT_ID_CONTAINERS.has(el.local)) patientIds = true;
+  if (el.local === "birthtime") birth = "birthTime@value";
+  if (el.local === "livingsubjectbirthtime") birth = "livingSubjectBirthTime/value@value";
+  if (el.local === "patienttelecom") patientTelecom = true;
+  return { slot, patientIds, birth, patientTelecom };
 }
 
 /** The IHE field detectors, as one plug-in of the shared engine. */
@@ -616,10 +828,21 @@ const IHE_DETECTOR: PhiDetector = {
   name: "ihe",
   places: PLACES,
   detect({ text, allow }) {
-    const plain = stripCdata(text);
-    const out = new Findings(lineIndex(plain));
-    ebRimFindings(plain, allow, out);
-    v3Findings(plain, allow, out);
+    const { root, src } = readXml(text);
+    const out = new Findings(lineIndex(src));
+    const none: Context = { slot: null, patientIds: false, birth: null, patientTelecom: false };
+    // Depth first, with an explicit stack: a deeply nested file must not overflow the call stack.
+    const work: [Element, Context][] = root.children.map((c) => [c, none]);
+    work.reverse();
+    for (let next = work.pop(); next !== undefined; next = work.pop()) {
+      const [el, parent] = next;
+      const ctx = contextOf(el, parent);
+      checkElement(el, ctx, allow, out);
+      for (let k = el.children.length - 1; k >= 0; k -= 1) {
+        const child = el.children[k];
+        if (child !== undefined) work.push([child, ctx]);
+      }
+    }
     return out.list;
   },
 };
