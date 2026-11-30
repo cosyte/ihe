@@ -462,8 +462,7 @@ interface Tag {
  * the scan of a failed tag stops where the next attempt starts, which keeps the whole reading
  * linear.
  */
-function readTag(src: string, at: number): Tag | null {
-  const n = src.length;
+function readTag(src: string, at: number, n: number): Tag | null {
   let j = at + 1;
   const close = src[j] === "/";
   if (close) j += 1;
@@ -512,26 +511,82 @@ function readTag(src: string, at: number): Tag | null {
 }
 
 /**
- * Read a document leniently, in one pass. Comment and CDATA markers are dropped and what they held
- * is read as markup and text, so a value split by a comment (`Brix<!-- -->ley`) reads as one
- * value, a CDATA section holding a `<` still yields its text, and a commented-out element is still
- * read. A `<` that does not start a tag is text. An end tag with no open element of its name is
+ * Read `src[from..to)` leniently, in one pass, into `root`. Text goes to the open element's own
+ * text; a `<` that does not start a tag is text. An end tag with no open element of its name is
  * ignored, and one with an open element closes everything opened after it.
+ *
+ * A comment is not text, so a comment cannot split a value (`Brix<!-- -->ley` reads as one name)
+ * or sit in front of one; what it holds is still read for elements, so a commented-out patient is
+ * still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
+ * message carried inside one is scanned. An opening marker with no closing marker after it is
+ * stepped over. Neither section can hold its own closing marker, so the nesting is shallow and the
+ * whole reading stays linear in the length of the file.
  */
-function readXml(text: string): { root: Element; src: string } {
-  const src = text.replace(/<!--|-->|<!\[CDATA\[|\]\]>/g, "");
-  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+/**
+ * `src.indexOf(marker, q)` for queries made at rising positions, each part of `src` searched once:
+ * a later query below the last answer reuses it. Without it, many opening markers with no closing
+ * one would each search to the end of the file.
+ */
+function nextFinder(src: string, marker: string): (q: number) => number {
+  let lastQuery = -1;
+  let lastAnswer = -1;
+  return (q) => {
+    if (lastQuery !== -1 && q >= lastQuery && (lastAnswer === -1 || lastAnswer >= q)) {
+      return lastAnswer;
+    }
+    lastQuery = q;
+    lastAnswer = src.indexOf(marker, q);
+    return lastAnswer;
+  };
+}
+
+/** The closing-marker finders one document's reading shares. */
+interface Closers {
+  readonly comment: (q: number) => number;
+  readonly cdata: (q: number) => number;
+}
+
+function readInto(src: string, from: number, to: number, root: Element, closers: Closers): void {
   const stack: Element[] = [root];
   const openCount = new Map<string, number>();
   const top = (): Element => stack[stack.length - 1] ?? root;
-  const n = src.length;
-  let i = 0;
-  while (i < n) {
-    const lt = src.indexOf("<", i);
-    const textEnd = lt === -1 ? n : lt;
+  /** The element children land in, its own text discarded: for markup inside a comment or CDATA. */
+  const detached = (): Element => ({
+    local: "",
+    attrs: [],
+    offset: 0,
+    text: "",
+    children: top().children,
+  });
+  let i = from;
+  while (i < to) {
+    const found = src.indexOf("<", i);
+    const lt = found === -1 || found >= to ? -1 : found;
+    const textEnd = lt === -1 ? to : lt;
     if (textEnd > i) top().text += decodeXml(src.slice(i, textEnd));
     if (lt === -1) break;
-    const tag = readTag(src, lt);
+    if (src.startsWith("<!--", lt)) {
+      const close = closers.comment(lt + 4);
+      if (close === -1 || close + 3 > to) {
+        i = lt + 4;
+        continue;
+      }
+      readInto(src, lt + 4, close, detached(), closers);
+      i = close + 3;
+      continue;
+    }
+    if (src.startsWith("<![CDATA[", lt)) {
+      const close = closers.cdata(lt + 9);
+      if (close === -1 || close + 3 > to) {
+        i = lt + 9;
+        continue;
+      }
+      top().text += src.slice(lt + 9, close);
+      readInto(src, lt + 9, close, detached(), closers);
+      i = close + 3;
+      continue;
+    }
+    const tag = readTag(src, lt, to);
     if (tag === null) {
       top().text += "<";
       i = lt + 1;
@@ -555,7 +610,16 @@ function readXml(text: string): { root: Element; src: string } {
       openCount.set(tag.local, (openCount.get(tag.local) ?? 0) + 1);
     }
   }
-  return { root, src };
+}
+
+/** Read a whole document leniently. See `readInto`. */
+function readXml(src: string): Element {
+  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+  readInto(src, 0, src.length, root, {
+    comment: nextFinder(src, "-->"),
+    cdata: nextFinder(src, "]]>"),
+  });
+  return root;
 }
 
 /** Every value of an attribute with this local name, prefixed or not: none replaces another. */
@@ -828,8 +892,8 @@ const IHE_DETECTOR: PhiDetector = {
   name: "ihe",
   places: PLACES,
   detect({ text, allow }) {
-    const { root, src } = readXml(text);
-    const out = new Findings(lineIndex(src));
+    const root = readXml(text);
+    const out = new Findings(lineIndex(text));
     const none: Context = { slot: null, patientIds: false, birth: null, patientTelecom: false };
     // Depth first, with an explicit stack: a deeply nested file must not overflow the call stack.
     const work: [Element, Context][] = root.children.map((c) => [c, none]);

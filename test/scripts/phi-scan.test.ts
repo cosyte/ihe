@@ -439,6 +439,22 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("c2.xml", given, "name/given", NAME_RULE, ["Ondine"]);
   });
 
+  it("reads a value with a comment in front of it", () => {
+    const street = v3Message(
+      "<addr><streetAddressLine><!-- x -->42 Larkspur Lane</streetAddressLine></addr>",
+    );
+    expectHit("c4.xml", street, "streetAddressLine", ADDRESS_RULE, ["Larkspur"]);
+    const zip = v3Message("<addr><postalCode><!-- x -->99999</postalCode></addr>");
+    expectHit("c5.xml", zip, "postalCode", ADDRESS_RULE, ["99999"]);
+  });
+
+  it("reads an element inside a comment or a CDATA section", () => {
+    const comment = v3Message("<name><!-- <family>Brixley</family> --></name>");
+    expectHit("c6.xml", comment, "name/family", NAME_RULE, ["Brixley"]);
+    const cdata = v3Message("<text><![CDATA[<family>Brixley</family>]]></text>");
+    expectHit("c7.xml", cdata, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
   it("reads a CDATA section that holds a `<`", () => {
     const xml = spi("<![CDATA[PID-5|Brixley^Ondine <x>]]>");
     expectHit("c3.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
@@ -635,6 +651,8 @@ describe("phi-scan ihe: time is linear in the input", () => {
     "unclosed quotes": () => '<a b="'.repeat(MB / 6),
     "unclosed comments": () => "<!--".repeat(MB / 4),
     "unclosed CDATA": () => "<![CDATA[".repeat(MB / 9),
+    "unclosed comments, then one closer": () => `${"<!--".repeat(MB / 4)}-->`,
+    "comments inside CDATA, then closers": () => `<![CDATA[${"<!--".repeat(MB / 4)}]]>-->`,
     "deep nesting": () => "<patient>".repeat(MB / 18) + "</patient>".repeat(MB / 18),
     "close tags with nothing open": () => "<a>" + "</b>".repeat(MB / 4),
     backslashes: () => spi(`PID-5|${"\\".repeat(MB)}`),
