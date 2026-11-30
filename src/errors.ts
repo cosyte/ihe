@@ -56,6 +56,7 @@ export const IHE_FATAL_CODES = {
 export type IheFatalCode = (typeof IHE_FATAL_CODES)[keyof typeof IHE_FATAL_CODES];
 
 /** The one message each fatal code carries. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/codes.test.ts pins every message
 const FATAL_MESSAGES: Readonly<Record<IheFatalCode, string>> = {
   IHE_EMPTY_INPUT: "The payload is empty.",
   IHE_INVALID_UTF8: "The payload bytes are not valid UTF-8.",
@@ -69,6 +70,7 @@ const FATAL_MESSAGES: Readonly<Record<IheFatalCode, string>> = {
   IHE_DUPLICATE_ATTRIBUTE: "An element names the same attribute twice.",
   IHE_DEPTH_LIMIT: "Elements are nested deeper than 256 levels.",
 };
+// Stryker restore all
 
 /**
  * The error a parse throws: on a fatal code in every mode, and on the first warning under
@@ -159,11 +161,13 @@ export const IHE_PROFILE_CODES = {
 export type IheProfileCode = (typeof IHE_PROFILE_CODES)[keyof typeof IHE_PROFILE_CODES];
 
 /** The one message each profile code carries. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/profiles.test.ts pins every message
 const PROFILE_MESSAGES: Readonly<Record<IheProfileCode, string>> = {
   IHE_INVALID_PROFILE_NAME:
     "A profile name is 1 to 64 letters, digits, dots, underscores or hyphens.",
   IHE_INVALID_EXPECTED_WARNING: "An expected warning is not a known warning code.",
 };
+// Stryker restore all
 
 /**
  * The error `defineIheProfile` throws for a definition it refuses.

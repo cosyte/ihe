@@ -6,7 +6,55 @@ import {
   IHE_MESSAGE_KINDS,
   IHE_PROFILE_CODES,
   IHE_WARNING_CODES,
+  parseIhe,
+  type IheWarningCode,
 } from "../src/index.js";
+
+import { SOAP_11, envelope, queryRequest } from "./helpers/messages.js";
+
+/** For each warning code, an input that triggers it and the one message it carries. */
+const WARNING_MESSAGES: Record<IheWarningCode, [string, string]> = {
+  IHE_BARE_AMPERSAND: ["<a>&</a>", "An ampersand begins no reference; it was kept as written."],
+  IHE_UNRESOLVED_REFERENCE: [
+    "<a>&nbsp;</a>",
+    "A reference could not be resolved; it was kept as written.",
+  ],
+  IHE_LESS_THAN_IN_ATTRIBUTE: [
+    '<a b="<"/>',
+    "An attribute value holds a literal less-than sign; it was kept.",
+  ],
+  IHE_UNDECLARED_PREFIX: ["<p:a/>", "A name's prefix is not bound to a namespace."],
+  IHE_MISPLACED_DECLARATION: [
+    ' <?xml version="1.0"?><a/>',
+    "The XML declaration is not at the start of the text.",
+  ],
+  IHE_NOT_SOAP_ENVELOPE: [
+    "<a/>",
+    "The root element is not a SOAP envelope; it was read as the payload.",
+  ],
+  IHE_SOAP_11_ENVELOPE: [
+    envelope({ namespace: SOAP_11 }),
+    "The envelope is SOAP 1.1; IHE requires SOAP 1.2.",
+  ],
+  IHE_MISSING_BODY: [envelope({ body: null }), "The SOAP envelope has no body."],
+  IHE_EMPTY_BODY: [envelope({ body: "" }), "The SOAP body holds no element."],
+  IHE_EXTRA_BODY_ELEMENT: [
+    envelope({ body: queryRequest() + queryRequest() }),
+    "The SOAP body holds more than one element; the first was read.",
+  ],
+  IHE_MISSING_ACTION: [
+    envelope({ header: "" }),
+    "The SOAP header carries no WS-Addressing action.",
+  ],
+  IHE_ACTION_MISMATCH: [
+    envelope({ action: "urn:example:other" }),
+    "The WS-Addressing action does not match the message in the body.",
+  ],
+  IHE_UNKNOWN_MESSAGE: [
+    envelope({ body: "<a/>" }),
+    "The payload is not a message this release recognizes.",
+  ],
+};
 
 // The code sets are public API: a caller branches on them. These snapshots fail on any change, so
 // an added, renamed or removed code is a reviewed diff. Each code is emitted and triggered by a test
@@ -65,6 +113,13 @@ describe("the code registries", () => {
       "XDR_PROVIDE_REQUEST",
       "XDR_PROVIDE_RESPONSE",
     ]);
+  });
+
+  it("gives each warning code its own message", () => {
+    for (const [code, [raw, message]] of Object.entries(WARNING_MESSAGES)) {
+      const warning = parseIhe(raw).warnings.find((found) => found.code === code);
+      expect(warning?.message, code).toBe(message);
+    }
   });
 
   it("gives every code the package's prefix, as a key equal to its value", () => {

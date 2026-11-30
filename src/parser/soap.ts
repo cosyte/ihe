@@ -5,6 +5,7 @@ import type { IheElement } from "../model/node.js";
 import type { IheWarningCode } from "./warnings.js";
 
 /** The SOAP 1.2 envelope namespace, which IHE requires. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/soap.test.ts pins each namespace and the trimmed action
 const SOAP_12 = "http://www.w3.org/2003/05/soap-envelope";
 
 /** The SOAP 1.1 envelope namespace. */
@@ -15,6 +16,7 @@ const WS_ADDRESSING = "http://www.w3.org/2005/08/addressing";
 
 /** XML white space at either end of a value. */
 const EDGE_WHITE_SPACE = /^[ \t\r\n]+|[ \t\r\n]+$/g;
+// Stryker restore all
 
 /**
  * What the envelope analysis found.

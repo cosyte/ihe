@@ -84,6 +84,7 @@ interface MessageDefinition {
   readonly actions: readonly string[];
 }
 
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/soap.test.ts pins every namespace, element and action
 const HL7_V3 = "urn:hl7-org:v3";
 const QUERY = "urn:oasis:names:tc:ebxml-regrep:xsd:query:3.0";
 const RS = "urn:oasis:names:tc:ebxml-regrep:xsd:rs:3.0";
@@ -166,6 +167,7 @@ const DEFINITIONS: readonly MessageDefinition[] = [
     actions: ["urn:ihe:iti:2007:ProvideAndRegisterDocumentSet-bResponse"],
   },
 ];
+// Stryker restore all
 
 /**
  * The definition of the message whose body element has this namespace and local name, if any.

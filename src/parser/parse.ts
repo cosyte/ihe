@@ -8,10 +8,12 @@ import { type IheWarning, type IheWarningCode, warningFor } from "./warnings.js"
 import { readTree } from "./xml.js";
 
 /** The byte order mark, as the first character of decoded text. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/parse.test.ts pins the byte order mark and the declared encoding
 const BYTE_ORDER_MARK = "\u{feff}";
 
 /** The encoding pseudo-attribute of an XML declaration. */
 const DECLARED_ENCODING = /(?:^|[ \t\r\n])encoding[ \t\r\n]*=[ \t\r\n]*(["'])([^"']*)\1/;
+// Stryker restore all
 
 /**
  * Options for {@link parseIhe}.

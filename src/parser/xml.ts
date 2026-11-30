@@ -24,6 +24,7 @@ import type { IheWarningCode } from "./warnings.js";
 export const MAX_DEPTH = 256;
 
 /** The namespace the `xml` prefix is bound to in every document. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/xml.test.ts pins each namespace, name, reference and white space rule
 const XML_NS = "http://www.w3.org/XML/1998/namespace";
 
 /** The namespace of namespace declarations, `xmlns` and `xmlns:<prefix>`. */
@@ -55,6 +56,7 @@ const WHITE_SPACE = /[ \t\r\n]*/y;
 
 /** The first character that is not XML white space. */
 const NOT_WHITE_SPACE = /[^ \t\r\n]/;
+// Stryker restore all
 
 /** How the reader reports a deviation and refuses input. */
 export interface ReadContext {
@@ -75,7 +77,7 @@ export interface XmlTree {
   readonly epilog: readonly IheNode[];
   readonly offsets: ReadonlyMap<IheElement, number>;
   /** The first XML declaration, wherever it is, with the offset of its `<?`. */
-  readonly declaration?: { readonly data: string; readonly offset: number };
+  readonly declaration: { readonly data: string; readonly offset: number } | undefined;
 }
 
 /** An element still being read: its children grow and its end tag is set when it closes. */
@@ -393,5 +395,5 @@ export function readTree(text: string, context: ReadContext): XmlTree {
     context.fail("IHE_UNCLOSED_ELEMENT", Number(offsets.get(unclosed.element)));
   }
   if (root === undefined) return context.fail("IHE_NO_ROOT_ELEMENT", 0);
-  return { prolog, root, epilog, offsets, ...(declaration === undefined ? {} : { declaration }) };
+  return { prolog, root, epilog, offsets, declaration };
 }

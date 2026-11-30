@@ -30,11 +30,13 @@ describe("serializeIhe", () => {
   });
 
   it("writes a normal form that reads back to the same values", () => {
-    const document = parseIhe(envelope({ body: queryRequest('<v a="1&#9;2">x &lt; y</v>') }));
+    const document = parseIhe(
+      envelope({ body: queryRequest('<v a="1&#9;2&#10;3&#13;4&quot;&lt;&amp;">x &lt; y</v>') }),
+    );
     const again = parseIhe(serializeIhe(document, { normalize: true }));
     expect(again.message).toEqual(document.message);
     expect(again.payload?.children[0]).toMatchObject({
-      attributes: [{ name: "a", value: "1\t2" }],
+      attributes: [{ name: "a", value: '1\t2\n3\r4"<&' }],
       children: [{ type: "text", value: "x < y" }],
     });
   });

@@ -83,6 +83,7 @@ export interface IheWarning {
 }
 
 /** The one message each warning code carries. */
+// Stryker disable all: module constants, evaluated once when the test runner loads the module, so a mutant of them is never live; test/codes.test.ts pins every message
 const MESSAGES: Readonly<Record<IheWarningCode, string>> = {
   IHE_BARE_AMPERSAND: "An ampersand begins no reference; it was kept as written.",
   IHE_UNRESOLVED_REFERENCE: "A reference could not be resolved; it was kept as written.",
@@ -98,6 +99,7 @@ const MESSAGES: Readonly<Record<IheWarningCode, string>> = {
   IHE_ACTION_MISMATCH: "The WS-Addressing action does not match the message in the body.",
   IHE_UNKNOWN_MESSAGE: "The payload is not a message this release recognizes.",
 };
+// Stryker restore all
 
 /**
  * Build the frozen warning for a code at a position.

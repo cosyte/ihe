@@ -44,35 +44,36 @@ const TEXT_UNITS = [...PLAIN, "&amp;", "&lt;", "&gt;", "&quot;", "&apos;", "&#65
 const plainText = (): fc.Arbitrary<string> =>
   fc.string({ unit: fc.constantFrom(...TEXT_UNITS), maxLength: 10 });
 
-/** One node of generated content, written as spec-clean XML. */
-function content(): fc.Arbitrary<string> {
-  const { node } = fc.letrec<{ node: string }>((tie) => ({
-    node: fc.oneof(
-      { depthSize: "small", withCrossShrink: true },
-      fc.string({ unit: fc.constantFrom(...TEXT_UNITS, "\n", "\r\n", "\t"), maxLength: 10 }),
-      fc.string({ unit: fc.constantFrom(...PLAIN), maxLength: 10 }).map((t) => `<!--${t}-->`),
-      fc
-        .string({ unit: fc.constantFrom(...PLAIN, "<", "&", ">"), maxLength: 10 })
-        .map((t) => `<![CDATA[${t}]]>`),
-      fc
-        .tuple(
-          fc.constantFrom(...NAMES),
-          fc.uniqueArray(fc.tuple(fc.constantFrom(...NAMES), plainText()), {
-            selector: ([name]) => name,
-            maxLength: 3,
-          }),
-          fc.array(tie("node"), { maxLength: 4 }),
-          fc.boolean(),
-        )
-        .map(([name, attributes, children, empty]) => {
-          const written = attributes.map(([key, value]) => ` ${key}="${value}"`).join("");
-          return empty && children.length === 0
-            ? `<${name}${written}/>`
-            : `<${name}${written}>${children.join("")}</${name}>`;
-        }),
-    ),
-  }));
-  return node;
+/** Up to three attributes, each named once, written with a space before each. */
+const attributes = (): fc.Arbitrary<string> =>
+  fc
+    .uniqueArray(fc.tuple(fc.constantFrom(...NAMES), plainText()), {
+      selector: ([name]) => name,
+      maxLength: 3,
+    })
+    .map((pairs) => pairs.map(([key, value]) => ` ${key}="${value}"`).join(""));
+
+/** A node that holds no element: text, a comment, a CDATA section, or an empty element. */
+function leaf(): fc.Arbitrary<string> {
+  return fc.oneof(
+    fc.string({ unit: fc.constantFrom(...TEXT_UNITS, "\n", "\r\n", "\t"), maxLength: 10 }),
+    fc.string({ unit: fc.constantFrom(...PLAIN), maxLength: 10 }).map((t) => `<!--${t}-->`),
+    fc
+      .string({ unit: fc.constantFrom(...PLAIN, "<", "&", ">"), maxLength: 10 })
+      .map((t) => `<![CDATA[${t}]]>`),
+    fc
+      .tuple(fc.constantFrom(...NAMES), attributes())
+      .map(([name, written]) => `<${name}${written}/>`),
+  );
+}
+
+/** One node of generated content, written as spec-clean XML, nesting at most `depth` elements. */
+function content(depth: number): fc.Arbitrary<string> {
+  if (depth === 0) return leaf();
+  const element = fc
+    .tuple(fc.constantFrom(...NAMES), attributes(), fc.array(content(depth - 1), { maxLength: 4 }))
+    .map(([name, written, children]) => `<${name}${written}>${children.join("")}</${name}>`);
+  return fc.oneof(leaf(), element);
 }
 
 /** Everything that decides how a generated message is written. */
@@ -99,7 +100,8 @@ interface Deviations {
   readonly undeclaredPrefix: boolean;
   readonly lessThanInAttribute: boolean;
   readonly noEnvelope: boolean;
-  readonly body: "one" | "extra" | "empty" | "missing";
+  /** How many payload elements the body holds, or -1 for an envelope with no body. */
+  readonly body: number;
   readonly misplacedDeclaration: boolean;
 }
 
@@ -113,7 +115,7 @@ const CLEAN: Deviations = {
   undeclaredPrefix: false,
   lessThanInAttribute: false,
   noEnvelope: false,
-  body: "one",
+  body: 1,
   misplacedDeclaration: false,
 };
 
@@ -134,7 +136,7 @@ const shape = (): fc.Arbitrary<Shape> =>
         declaration: fc.boolean(),
         indent: fc.constantFrom("", "\n", "\r\n  "),
         messageId: fc.boolean(),
-        children: fc.array(content(), { maxLength: 4 }),
+        children: fc.array(content(2), { maxLength: 4 }),
       }),
     )
     .map(([chosen, rest]) => ({ ...chosen, ...rest }));
@@ -160,23 +162,23 @@ function write(shape: Shape, deviations: Deviations): string {
   if (deviations.noEnvelope) return `${lead}${declaration}${n}${payload}${n}`;
 
   const envelope = deviations.soap11 ? SOAP_11 : SOAP_12;
-  const header = [
-    deviations.noAction
-      ? ""
-      : `${n}<${a}:Action ${s}:mustUnderstand="true">${action}</${a}:Action>`,
-    shape.messageId
-      ? `${n}<${a}:MessageID>urn:uuid:00000000-0000-4000-8000-000000000000</${a}:MessageID>`
-      : "",
-  ].join("");
-  const bodies = { one: payload, extra: payload + payload, empty: "", missing: undefined };
-  const body = bodies[deviations.body];
-  return [
-    `${lead}${declaration}${n}`,
-    `<${s}:Envelope xmlns:${s}="${envelope}" xmlns:${a}="${WS_ADDRESSING}">`,
-    `${n}<${s}:Header>${header}${n}</${s}:Header>`,
-    body === undefined ? "" : `${n}<${s}:Body>${n}${body}${n}</${s}:Body>`,
-    `${n}</${s}:Envelope>${n}`,
-  ].join("");
+  const headerParts: string[] = [];
+  if (!deviations.noAction) {
+    headerParts.push(`<${a}:Action ${s}:mustUnderstand="true">${action}</${a}:Action>`);
+  }
+  if (shape.messageId) {
+    headerParts.push(
+      `<${a}:MessageID>urn:uuid:00000000-0000-4000-8000-000000000000</${a}:MessageID>`,
+    );
+  }
+  const header = headerParts.map((part) => n + part).join("");
+  const copies = deviations.body;
+  const body = copies < 0 ? "" : `${n}<${s}:Body>${n}${payload.repeat(copies)}${n}</${s}:Body>`;
+  return (
+    `${lead}${declaration}${n}` +
+    `<${s}:Envelope xmlns:${s}="${envelope}" xmlns:${a}="${WS_ADDRESSING}">` +
+    `${n}<${s}:Header>${header}${n}</${s}:Header>${body}${n}</${s}:Envelope>${n}`
+  );
 }
 
 /**
@@ -245,7 +247,7 @@ export function messyIheText(): fc.Arbitrary<string> {
     undeclaredPrefix: fc.boolean(),
     lessThanInAttribute: fc.boolean(),
     noEnvelope: fc.boolean(),
-    body: fc.constantFrom("one", "extra", "empty", "missing"),
+    body: fc.constantFrom(1, 2, 0, -1),
     misplacedDeclaration: fc.boolean(),
   });
   return fc.tuple(shape(), deviations).map(([generated, chosen]) => write(generated, chosen));
@@ -265,11 +267,10 @@ export function messyIheText(): fc.Arbitrary<string> {
  * ```
  */
 export function hostileIheText(): fc.Arbitrary<string> {
-  const markup = [..."<>/!?&;=\"'-[]:# \nab", "<!--", "-->", "<![CDATA[", "]]>", "<?", "?>"];
   return fc.oneof(
     fc.string(),
-    fc.string({ unit: fc.constantFrom(...markup), maxLength: 40 }),
+    fc.string({ unit: fc.constantFrom(..."<>/!?&;=\"'-[]:# \nab") }),
     messyIheText(),
-    fc.tuple(messyIheText(), fc.nat()).map(([raw, cut]) => raw.slice(0, cut % (raw.length + 1))),
+    messyIheText().chain((raw) => fc.nat(raw.length).map((cut) => raw.slice(0, cut))),
   );
 }
