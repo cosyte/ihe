@@ -4,78 +4,35 @@ import {
   IHE_FATAL_CODES,
   IHE_WARNING_CODES,
   IheParseError,
-  defineIheProfile,
   parseIhe,
   type IheWarning,
 } from "../src/index.js";
 
-/** The error a call throws, or a failure when it throws none. */
-function thrown(call: () => unknown): unknown {
-  try {
-    call();
-  } catch (error) {
-    return error;
-  }
-  throw new Error("expected the call to throw");
-}
+import { envelope, thrown } from "./helpers/messages.js";
 
-describe("parseIhe", () => {
-  it("reads segments and fields, keeping every piece as written", () => {
-    const document = parseIhe("ABC|1|2\rDE1||x");
-    expect(document.segments).toEqual([
-      { id: "ABC", fields: ["ABC", "1", "2"] },
-      { id: "DE1", fields: ["DE1", "", "x"] },
-    ]);
-    expect(document.fieldSeparator).toBe("|");
-    expect(document.trailingTerminator).toBe(false);
+/** The codes of a lenient parse's warnings. */
+const codes = (raw: string | Uint8Array): string[] =>
+  parseIhe(raw).warnings.map((warning) => warning.code);
+
+describe("parseIhe input", () => {
+  it("reads a spec-clean envelope with no warning", () => {
+    const document = parseIhe(envelope());
     expect(document.warnings).toEqual([]);
-  });
-
-  it("records a payload that ends with the terminator", () => {
-    const document = parseIhe("ABC|1\r");
-    expect(document.trailingTerminator).toBe(true);
-    expect(document.segments).toHaveLength(1);
+    expect(document.message).toEqual({ kind: "XCA_QUERY_REQUEST", transaction: "ITI-38" });
   });
 
   it("reads UTF-8 bytes as it reads text", () => {
-    const bytes = new TextEncoder().encode("ABC|é\r");
-    expect(parseIhe(bytes)).toEqual(parseIhe("ABC|é\r"));
+    const raw = envelope({ body: "<note>é</note>" });
+    expect(parseIhe(new TextEncoder().encode(raw))).toEqual(parseIhe(raw));
   });
 
-  it("keeps a byte order mark as written", () => {
-    const bytes = Uint8Array.of(0xef, 0xbb, 0xbf, 0x41, 0x42, 0x43);
-    expect(parseIhe(bytes).segments[0]?.fields[0]).toBe("\u{feff}ABC");
-  });
-
-  it("warns on an empty segment, keeps it, and says where it is", () => {
-    const document = parseIhe("ABC|1\r\rDEF|2");
-    expect(document.segments[1]).toEqual({ fields: [""] });
-    expect(document.warnings).toEqual([
-      {
-        code: IHE_WARNING_CODES.IHE_EMPTY_SEGMENT,
-        message: "An empty segment was read and kept.",
-        position: { segmentIndex: 1 },
-      },
-    ]);
-  });
-
-  it("warns on a segment that does not begin with an identifier, and leaves its id absent", () => {
-    for (const raw of ["abc|1", "AB|1", "ABCD|1", "|1", "1BC"]) {
-      const document = parseIhe(`ABC\r${raw}`);
-      expect(document.segments[1], raw).not.toHaveProperty("id");
-      expect(document.segments[1]?.fields.join("|"), raw).toBe(raw);
-      expect(
-        document.warnings.map((w) => w.code),
-        raw,
-      ).toEqual([IHE_WARNING_CODES.IHE_MALFORMED_SEGMENT_ID]);
-      expect(document.warnings[0]?.position, raw).toEqual({ segmentIndex: 1 });
-    }
-  });
-
-  it("accepts an identifier of a letter then two letters or digits", () => {
-    for (const id of ["ABC", "A12", "Z9Z"]) {
-      expect(parseIhe(`${id}|1`).segments[0]?.id, id).toBe(id);
-    }
+  it("records a byte order mark apart from the tree, in text and in bytes", () => {
+    const text = parseIhe("\u{feff}<note/>");
+    expect(text.byteOrderMark).toBe(true);
+    expect(text.prolog).toEqual([]);
+    const bytes = parseIhe(Uint8Array.of(0xef, 0xbb, 0xbf, ...new TextEncoder().encode("<note/>")));
+    expect(bytes).toEqual(text);
+    expect(parseIhe("<note/>").byteOrderMark).toBe(false);
   });
 
   it("throws the empty-input fatal on an empty string and on empty bytes", () => {
@@ -86,54 +43,127 @@ describe("parseIhe", () => {
         name: "IheParseError",
         code: IHE_FATAL_CODES.IHE_EMPTY_INPUT,
         message: "The payload is empty.",
-        position: { segmentIndex: 0 },
+        position: { offset: 0, line: 1, column: 1 },
       });
     }
   });
 
   it("throws the UTF-8 fatal on bytes that are not UTF-8, in lenient mode too", () => {
-    const error = thrown(() => parseIhe(Uint8Array.of(0x41, 0xff, 0x42)));
+    const error = thrown(() => parseIhe(Uint8Array.of(0x3c, 0xff, 0x3e)));
     expect(error).toBeInstanceOf(IheParseError);
     expect(error).toMatchObject({
       code: IHE_FATAL_CODES.IHE_INVALID_UTF8,
       message: "The payload bytes are not valid UTF-8.",
-      position: { segmentIndex: 0 },
+      position: { offset: 0, line: 1, column: 1 },
+    });
+  });
+});
+
+describe("the declared encoding", () => {
+  const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
+
+  it("refuses bytes whose declaration names an encoding other than UTF-8", () => {
+    for (const encoding of ["ISO-8859-1", "UTF-16", "windows-1252"]) {
+      const raw = `<?xml version="1.0" encoding="${encoding}"?><note/>`;
+      expect(
+        thrown(() => parseIhe(bytes(raw))),
+        encoding,
+      ).toMatchObject({
+        code: IHE_FATAL_CODES.IHE_UNSUPPORTED_ENCODING,
+        message: "The XML declaration names an encoding other than UTF-8.",
+        position: { offset: 0, line: 1, column: 1 },
+      });
+    }
+  });
+
+  it("points at a declaration that is not at the start", () => {
+    const raw = `<note/><?xml version="1.0" encoding='latin1'?>`;
+    expect(thrown(() => parseIhe(bytes(raw)))).toMatchObject({
+      code: IHE_FATAL_CODES.IHE_UNSUPPORTED_ENCODING,
+      position: { offset: 7 },
+    });
+  });
+
+  it("reads bytes declared UTF-8, in any case, or with no encoding declared", () => {
+    for (const declaration of [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      "<?xml version='1.0' encoding='utf8'?>",
+      '<?xml version="1.0"?>',
+      "",
+    ]) {
+      expect(() => parseIhe(bytes(`${declaration}<note/>`)), declaration).not.toThrow();
+    }
+  });
+
+  it("leaves text alone, which the caller has already decoded", () => {
+    expect(parseIhe('<?xml version="1.0" encoding="ISO-8859-1"?><note/>').root.name).toBe("note");
+  });
+
+  it("reads the encoding pseudo-attribute, not a word that ends in it", () => {
+    const raw = '<?xml version="1.0" xencoding="latin1"?><note/>';
+    expect(() => parseIhe(bytes(raw))).not.toThrow();
+  });
+});
+
+describe("positions", () => {
+  it("counts lines at a line feed, a carriage return, and the two together", () => {
+    const raw = "<note>\nA\r\nB\rC &</note>";
+    const [warning] = parseIhe(raw).warnings;
+    expect(warning?.code).toBe(IHE_WARNING_CODES.IHE_BARE_AMPERSAND);
+    expect(warning?.position).toEqual({ offset: 14, line: 4, column: 3 });
+  });
+
+  it("finds the line of each of many warnings", () => {
+    const lines = Array.from({ length: 9 }, (_v, index) => `${"x".repeat(index)}&`);
+    const document = parseIhe(`<note>${lines.join("\n")}</note>`);
+    const found = document.warnings.filter((warning) => warning.code === "IHE_BARE_AMPERSAND");
+    expect(found.map((warning) => warning.position.line)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(found.map((warning) => warning.position.column)).toEqual([7, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
+  it("counts offsets after a byte order mark", () => {
+    expect(parseIhe("\u{feff}<note>&</note>").warnings[0]?.position).toEqual({
+      offset: 6,
+      line: 1,
+      column: 7,
     });
   });
 });
 
 describe("strict mode", () => {
   it("throws at the first warning, with that warning's code, message and position", () => {
-    const error = thrown(() => parseIhe("ABC\rabc\r\r", { strict: true }));
+    const error = thrown(() => parseIhe("<note>\n&</note>", { strict: true }));
     expect(error).toBeInstanceOf(IheParseError);
     expect(error).toMatchObject({
-      code: IHE_WARNING_CODES.IHE_MALFORMED_SEGMENT_ID,
-      position: { segmentIndex: 1 },
+      code: IHE_WARNING_CODES.IHE_BARE_AMPERSAND,
+      message: "An ampersand begins no reference; it was kept as written.",
+      position: { offset: 7, line: 2, column: 1 },
     });
   });
 
-  it("parses a spec-clean payload as lenient mode does", () => {
-    expect(parseIhe("ABC|1\r", { strict: true })).toEqual(parseIhe("ABC|1\r"));
+  it("parses a spec-clean message as lenient mode does", () => {
+    expect(parseIhe(envelope(), { strict: true })).toEqual(parseIhe(envelope()));
   });
 
   it("does not throw on a warning when strict is false", () => {
-    expect(parseIhe("abc", { strict: false }).warnings).toHaveLength(1);
+    expect(parseIhe("<note/>", { strict: false }).warnings).toHaveLength(2);
   });
 });
 
 describe("onWarning", () => {
   it("is called once per warning, in order, after the warning is recorded", () => {
     const seen: IheWarning[] = [];
-    const document = parseIhe("ABC\r\rabc", { onWarning: (w) => seen.push(w) });
+    const document = parseIhe("<note>&</note>", { onWarning: (w) => seen.push(w) });
     expect(seen).toEqual(document.warnings);
     expect(seen.map((w) => w.code)).toEqual([
-      IHE_WARNING_CODES.IHE_EMPTY_SEGMENT,
-      IHE_WARNING_CODES.IHE_MALFORMED_SEGMENT_ID,
+      IHE_WARNING_CODES.IHE_BARE_AMPERSAND,
+      IHE_WARNING_CODES.IHE_NOT_SOAP_ENVELOPE,
+      IHE_WARNING_CODES.IHE_UNKNOWN_MESSAGE,
     ]);
   });
 
   it("cannot fail the parse by throwing", () => {
-    const document = parseIhe("ABC\r\rabc", {
+    const document = parseIhe("<note/>", {
       onWarning: () => {
         throw new Error("the caller's handler");
       },
@@ -143,46 +173,47 @@ describe("onWarning", () => {
 
   it("is called before strict mode throws", () => {
     const seen: string[] = [];
-    thrown(() => parseIhe("abc", { strict: true, onWarning: (w) => seen.push(w.code) }));
-    expect(seen).toEqual([IHE_WARNING_CODES.IHE_MALFORMED_SEGMENT_ID]);
-  });
-});
-
-describe("a vendor profile", () => {
-  it("reads fields with the profile's separator and records it on the document", () => {
-    const profile = defineIheProfile({ name: "vendor-a", fieldSeparator: "^" });
-    const document = parseIhe("ABC^1|2^3", { profile });
-    expect(document.fieldSeparator).toBe("^");
-    expect(document.segments[0]?.fields).toEqual(["ABC", "1|2", "3"]);
-  });
-
-  it("reads the identifier up to the profile's separator", () => {
-    const profile = defineIheProfile({ name: "vendor-a", fieldSeparator: "^" });
-    expect(parseIhe("ABC^1", { profile }).segments[0]?.id).toBe("ABC");
-    expect(parseIhe("ABC|1", { profile }).warnings).toHaveLength(1);
-  });
-
-  it("never removes a warning from the result", () => {
-    const profile = defineIheProfile({ name: "vendor-a" });
-    expect(parseIhe("ABC\r\r", { profile }).warnings).toEqual(parseIhe("ABC\r\r").warnings);
+    thrown(() => parseIhe("<note/>", { strict: true, onWarning: (w) => seen.push(w.code) }));
+    expect(seen).toEqual([IHE_WARNING_CODES.IHE_NOT_SOAP_ENVELOPE]);
   });
 });
 
 describe("the returned document", () => {
   it("is frozen at every level", () => {
-    const document = parseIhe("ABC|1\r\r");
-    const segment = document.segments[0];
+    const document = parseIhe(
+      envelope({ body: '<x:item xmlns:x="urn:example:x" a="1">t&amp;</x:item>' }),
+    );
+    const payload = document.payload;
     const warning = document.warnings[0];
+    expect(warning?.code).toBe("IHE_UNKNOWN_MESSAGE");
     for (const part of [
       document,
-      document.segments,
-      segment,
-      segment?.fields,
+      document.prolog,
+      document.root,
+      document.root.attributes,
+      document.root.attributes[0],
+      document.root.children,
+      document.soap,
+      payload,
+      payload?.children,
+      payload?.children[0],
+      parseIhe(envelope()).message,
       document.warnings,
       warning,
       warning?.position,
     ]) {
+      expect(part).toBeDefined();
       expect(Object.isFrozen(part)).toBe(true);
     }
+  });
+
+  it("gives a parse error's position as its own copy", () => {
+    const error = thrown(() => parseIhe("<a>"));
+    expect(error).toMatchObject({ code: "IHE_UNCLOSED_ELEMENT", position: { offset: 0 } });
+  });
+
+  it("names every warning code it emits from the registry", () => {
+    const all = new Set<string>(Object.values(IHE_WARNING_CODES));
+    expect(codes("<z:note>&amp;&</z:note>").every((code) => all.has(code))).toBe(true);
   });
 });

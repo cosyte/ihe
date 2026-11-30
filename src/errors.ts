@@ -23,6 +23,24 @@ export const IHE_FATAL_CODES = {
   IHE_EMPTY_INPUT: "IHE_EMPTY_INPUT",
   /** The payload was given as bytes that are not UTF-8. */
   IHE_INVALID_UTF8: "IHE_INVALID_UTF8",
+  /** The payload was given as bytes, and its XML declaration names an encoding other than UTF-8. */
+  IHE_UNSUPPORTED_ENCODING: "IHE_UNSUPPORTED_ENCODING",
+  /** Markup the parser cannot read: a tag, comment, section or instruction cut short or misformed. */
+  IHE_MALFORMED_MARKUP: "IHE_MALFORMED_MARKUP",
+  /** A document type declaration. It is refused, since it can define entities and fetch files. */
+  IHE_DOCTYPE_REFUSED: "IHE_DOCTYPE_REFUSED",
+  /** An end tag that does not close the element open at that point. */
+  IHE_MISMATCHED_END_TAG: "IHE_MISMATCHED_END_TAG",
+  /** The text ends with an element still open. */
+  IHE_UNCLOSED_ELEMENT: "IHE_UNCLOSED_ELEMENT",
+  /** The text holds no element. */
+  IHE_NO_ROOT_ELEMENT: "IHE_NO_ROOT_ELEMENT",
+  /** Text other than white space, a CDATA section, or a second element outside the root element. */
+  IHE_CONTENT_OUTSIDE_ROOT: "IHE_CONTENT_OUTSIDE_ROOT",
+  /** One element names the same attribute twice. */
+  IHE_DUPLICATE_ATTRIBUTE: "IHE_DUPLICATE_ATTRIBUTE",
+  /** Elements nested deeper than the parser reads, 256 levels. */
+  IHE_DEPTH_LIMIT: "IHE_DEPTH_LIMIT",
 } as const;
 
 /**
@@ -41,6 +59,15 @@ export type IheFatalCode = (typeof IHE_FATAL_CODES)[keyof typeof IHE_FATAL_CODES
 const FATAL_MESSAGES: Readonly<Record<IheFatalCode, string>> = {
   IHE_EMPTY_INPUT: "The payload is empty.",
   IHE_INVALID_UTF8: "The payload bytes are not valid UTF-8.",
+  IHE_UNSUPPORTED_ENCODING: "The XML declaration names an encoding other than UTF-8.",
+  IHE_MALFORMED_MARKUP: "The payload holds markup that cannot be read.",
+  IHE_DOCTYPE_REFUSED: "The payload holds a document type declaration, which is refused.",
+  IHE_MISMATCHED_END_TAG: "An end tag does not close the element open at that point.",
+  IHE_UNCLOSED_ELEMENT: "The payload ends with an element still open.",
+  IHE_NO_ROOT_ELEMENT: "The payload holds no element.",
+  IHE_CONTENT_OUTSIDE_ROOT: "The payload holds content outside the root element.",
+  IHE_DUPLICATE_ATTRIBUTE: "An element names the same attribute twice.",
+  IHE_DEPTH_LIMIT: "Elements are nested deeper than 256 levels.",
 };
 
 /**
@@ -54,11 +81,11 @@ const FATAL_MESSAGES: Readonly<Record<IheFatalCode, string>> = {
  *
  * let caught: unknown;
  * try {
- *   parseIhe("ABC|1\r\rDEF|2", { strict: true });
+ *   parseIhe("<note>A & B</note>", { strict: true });
  * } catch (error) {
  *   caught = error;
  * }
- * caught instanceof IheParseError && caught.code; // => "IHE_EMPTY_SEGMENT"
+ * caught instanceof IheParseError && caught.code; // => "IHE_BARE_AMPERSAND"
  * ```
  */
 export class IheParseError extends Error {
@@ -89,7 +116,7 @@ export class IheParseError extends Error {
  * @returns The error, ready to throw.
  * @example
  * ```ts no-run an internal helper the package does not export
- * fatal("IHE_EMPTY_INPUT", { segmentIndex: 0 }).code; // => "IHE_EMPTY_INPUT"
+ * fatal("IHE_EMPTY_INPUT", { offset: 0, line: 1, column: 1 }).code; // => "IHE_EMPTY_INPUT"
  * ```
  */
 export function fatal(code: IheFatalCode, position: IhePosition): IheParseError {
@@ -115,8 +142,8 @@ export function fatal(code: IheFatalCode, position: IhePosition): IheParseError 
 export const IHE_PROFILE_CODES = {
   /** The name is empty, too long, or holds a character outside letters, digits, `.`, `_` and `-`. */
   IHE_INVALID_PROFILE_NAME: "IHE_INVALID_PROFILE_NAME",
-  /** The field separator is not one character, or is the segment terminator. */
-  IHE_INVALID_FIELD_SEPARATOR: "IHE_INVALID_FIELD_SEPARATOR",
+  /** An expected warning is not a code in `IHE_WARNING_CODES`. */
+  IHE_INVALID_EXPECTED_WARNING: "IHE_INVALID_EXPECTED_WARNING",
 } as const;
 
 /**
@@ -135,8 +162,7 @@ export type IheProfileCode = (typeof IHE_PROFILE_CODES)[keyof typeof IHE_PROFILE
 const PROFILE_MESSAGES: Readonly<Record<IheProfileCode, string>> = {
   IHE_INVALID_PROFILE_NAME:
     "A profile name is 1 to 64 letters, digits, dots, underscores or hyphens.",
-  IHE_INVALID_FIELD_SEPARATOR:
-    "A field separator is one character, and not the segment terminator.",
+  IHE_INVALID_EXPECTED_WARNING: "An expected warning is not a known warning code.",
 };
 
 /**
@@ -148,11 +174,11 @@ const PROFILE_MESSAGES: Readonly<Record<IheProfileCode, string>> = {
  *
  * let caught: unknown;
  * try {
- *   defineIheProfile({ name: "vendor", fieldSeparator: "\r" });
+ *   defineIheProfile({ name: "vendor", expectedWarnings: ["NOT_A_CODE" as never] });
  * } catch (error) {
  *   caught = error;
  * }
- * caught instanceof IheProfileError && caught.code; // => "IHE_INVALID_FIELD_SEPARATOR"
+ * caught instanceof IheProfileError && caught.code; // => "IHE_INVALID_EXPECTED_WARNING"
  * ```
  */
 export class IheProfileError extends Error {

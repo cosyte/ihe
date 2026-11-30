@@ -3,8 +3,8 @@
  * and never under coverage (see `vitest.perf.config.ts`).
  *
  * It asks one question: does parsing cost grow faster than the input? On the count axis, four
- * times the payloads; on the size axis, payloads four times longer. It does not see a constant
- * slowdown. The self-check proves the fixtures are large enough for the gate to fail: the same
+ * times the messages; on the size axis, messages with four times the entries. It does not see a
+ * constant slowdown. The self-check proves the fixtures are large enough for the gate to fail: the same
  * parse reached quadratically must clear the ceiling at exactly these sizes. Every input is
  * synthetic and built here from an index.
  */
@@ -18,37 +18,46 @@ import { describe, expect, it } from "vitest";
 
 import { parseIhe, serializeIhe, type IheDocument } from "../../src/index.js";
 
-/** A synthetic segment, the same length for every index. */
-function segmentText(i: number): string {
+/** A synthetic entry, the same length for every index. */
+function entryText(i: number): string {
   const n = String(i % 1_000_000).padStart(6, "0");
-  return `SEG|${n}|ALPHA${n}|BETA|GAMMA`;
+  return `<entry id="E${n}"><value>ALPHA${n}</value><code>BETA</code></entry>`;
 }
 
-/** A payload of `segments` segments. */
-function payload(i: number, segments: number): string {
-  return Array.from({ length: segments }, (_v, k) => segmentText(i + k)).join("\r") + "\r";
+/** The envelope's opening, up to the payload's content. */
+const HEAD =
+  '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope" xmlns:a="http://www.w3.org/2005/08/addressing">' +
+  "<s:Header><a:Action>urn:ihe:iti:2007:CrossGatewayQuery</a:Action></s:Header><s:Body>" +
+  '<q:AdhocQueryRequest xmlns:q="urn:oasis:names:tc:ebxml-regrep:xsd:query:3.0">';
+
+/** The envelope's close, after the payload's content. */
+const TAIL = "</q:AdhocQueryRequest></s:Body></s:Envelope>";
+
+/** A message of `entries` entries. */
+function payload(i: number, entries: number): string {
+  return HEAD + Array.from({ length: entries }, (_v, k) => entryText(i + k)).join("") + TAIL;
 }
 
 /**
- * The same parse reached the wrong way: each segment is found by scanning from the start of the
- * text, so the cost grows with the square of the segment count. It parses exactly what
- * `parseIhe` parses, which the self-check confirms before it times anything.
+ * The same parse reached the wrong way: each entry is found by scanning from the start of the
+ * text, so the cost grows with the square of the entry count. It parses exactly what `parseIhe`
+ * parses, which the self-check confirms before it times anything.
  */
 function parseQuadratic(raw: string): IheDocument {
-  const count = raw.split("\r").length - 1;
-  const lines: string[] = [];
+  const count = raw.split("<entry ").length - 1;
+  const entries: string[] = [];
   for (let i = 0; i < count; i++) {
     let start = 0;
-    for (let k = 0; k < i; k++) start = raw.indexOf("\r", start) + 1;
-    lines.push(raw.slice(start, raw.indexOf("\r", start)));
+    for (let k = 0; k <= i; k++) start = raw.indexOf("<entry ", start + 1);
+    entries.push(raw.slice(start, raw.indexOf("</entry>", start) + "</entry>".length));
   }
-  return parseIhe(lines.join("\r") + "\r");
+  return parseIhe(HEAD + entries.join("") + TAIL);
 }
 
 const options: ScalingGateOptions<string, IheDocument> = {
   name: "@cosyte/ihe parseIhe",
   parse: (raw) => parseIhe(raw),
-  weigh: (document) => document.segments.length,
+  weigh: (document) => document.payload?.children.length ?? 0,
   count: { n: 1_000, generate: (i) => payload(i, 5) },
   size: { inputs: 20, size: 1_000, generate: (i, size) => payload(i, size) },
 };

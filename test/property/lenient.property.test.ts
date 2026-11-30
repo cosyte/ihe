@@ -22,8 +22,7 @@ describe("lenient never throws", () => {
       getWarnings: (parsed) => (parsed as IheDocument).warnings,
       isKnownCode: (code) => warningCodes.has(code),
       hasPositionalContext: (warning) =>
-        typeof (warning.position as { segmentIndex?: unknown } | undefined)?.segmentIndex ===
-        "number",
+        typeof (warning.position as { offset?: unknown } | undefined)?.offset === "number",
     });
   });
 });
