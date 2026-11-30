@@ -70,9 +70,10 @@
  *   every attribute of a name is checked (a prefixed one never replaces
  *   another), and a quoted attribute value may hold `>`. Comment and CDATA
  *   markers are dropped and what they held is read, so a comment cannot split
- *   a value out of sight and a commented-out element is still read. An
- *   element's text is checked twice, once without its comments and once with
- *   their text in place, so a value written only in a comment is read. Broken
+ *   a value out of sight and a commented-out element is still read. When an
+ *   element's text outside its comments holds no value, its text is checked
+ *   again with their text in place, so a value written only in a comment is
+ *   read; a comment beside a value is taken for prose and not read. Broken
  *   quoting is read rather than dropped (see `readTag`): a quoted value with
  *   no closing quote ends at the tag's `>`, an unquoted value runs to white
  *   space, `>`, a quote or `=`, and when a tag's quoting is broken each
@@ -99,7 +100,8 @@
  *   in runs of fewer than seven digits joined by other characters; a patient
  *   id with no assigning authority or type code outside PID-2,
  *   PID-3, PID-4, PID-18 and PID-20; an HL7 v3 id outside the four elements
- *   named above; free text in a document's content or in a `Description` or
+ *   named above; a value written in a comment beside other text in the same
+ *   element; free text in a document's content or in a `Description` or
  *   `Name` localized string; and any value in a message the XML matching
  *   cannot read, such as one split across string concatenation in source.
  *   A green `pnpm phi-scan` means none of these shapes was found, not that a
@@ -439,30 +441,43 @@ interface Attr {
 }
 
 /**
- * An element: its local name, ASCII lower-cased, its attributes, and two readings of its own text.
- * `text` drops comments, so a comment cannot split a value; `alt` keeps what each comment holds in
- * place, so a value written only inside a comment is read too.
+ * An element: its local name, ASCII lower-cased, its attributes, and three readings of its own
+ * text. `text` drops comments, so a comment cannot split a value, and keeps a CDATA section as
+ * written. `decoded` is `text` with the character references in its CDATA sections decoded.
+ * `commented` is `decoded` with what each comment holds kept in place, so a value written only
+ * inside a comment is read too. See `readings` for when each is checked.
  */
 interface Element {
   readonly local: string;
   readonly attrs: readonly Attr[];
   readonly offset: number;
   text: string;
-  alt: string;
+  decoded: string;
+  commented: string;
   readonly children: Element[];
   /** The start tag as written, when its quoting is broken, else null. See `readTag`. */
   readonly raw: string | null;
 }
 
-/** Append text to both readings of an element. */
+/** Append text to every reading of an element. */
 function addText(el: Element, s: string): void {
   el.text += s;
-  el.alt += s;
+  el.decoded += s;
+  el.commented += s;
 }
 
-/** The distinct readings of an element's own text, each checked on its own. */
+/**
+ * The distinct readings of an element's own text, each checked on its own. `text` and `decoded`
+ * always. `commented` only when the text outside comments holds no value of its own (it is blank,
+ * or holds nothing but `PID-<n>|` markers): a comment beside a value is usually prose about it
+ * (`Avery<!-- the family name -->`), and prose read as a name would flag a synthetic value.
+ */
 function readings(el: Element): string[] {
-  return el.alt === el.text ? [el.text] : [el.text, el.alt];
+  const out = [el.text];
+  if (el.decoded !== el.text) out.push(el.decoded);
+  const own = el.decoded.replace(PID_START, "").trim();
+  if (own.length === 0 && el.commented !== el.decoded) out.push(el.commented);
+  return out;
 }
 
 /** The local name of a qualified name, after any prefix, ASCII lower-cased. */
@@ -580,8 +595,8 @@ function readTag(src: string, at: number, n: number): Tag | null {
  * ignored, and one with an open element closes everything opened after it.
  *
  * A comment is not text in `text`, so a comment cannot split a value (`Brix<!-- -->ley` reads as
- * one name) or sit in front of one. Its own text is kept in place in `alt`, so a value written only
- * inside a comment is still read, and what it holds is read for elements, so a commented-out
+ * one name) or sit in front of one. Its own text is kept in place in `commented`, so a value written
+ * only inside a comment is still read, and what it holds is read for elements, so a commented-out
  * patient is still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
  * message carried inside one is scanned. An opening marker with no closing marker after it is
  * stepped over. Neither section can hold its own closing marker, so the nesting is shallow and the
@@ -621,7 +636,8 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
     attrs: [],
     offset: 0,
     text: "",
-    alt: "",
+    decoded: "",
+    commented: "",
     children: top().children,
     raw: null,
   });
@@ -640,7 +656,7 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
       }
       const inner = detached();
       readInto(src, lt + 4, close, inner, closers);
-      top().alt += inner.alt;
+      top().commented += inner.commented;
       i = close + 3;
       continue;
     }
@@ -650,10 +666,12 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 9;
         continue;
       }
-      // Read as written in `text`, and with its references decoded in `alt`.
+      // Read as written in `text`, and with its references decoded in the other two readings.
       const section = src.slice(lt + 9, close);
+      const decoded = decodeXml(section);
       top().text += section;
-      top().alt += decodeXml(section);
+      top().decoded += decoded;
+      top().commented += decoded;
       readInto(src, lt + 9, close, detached(), closers);
       i = close + 3;
       continue;
@@ -680,7 +698,8 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
       attrs: tag.attrs,
       offset: lt,
       text: "",
-      alt: "",
+      decoded: "",
+      commented: "",
       children: [],
       raw: tag.raw,
     };
@@ -699,7 +718,8 @@ function readXml(src: string): Element {
     attrs: [],
     offset: 0,
     text: "",
-    alt: "",
+    decoded: "",
+    commented: "",
     children: [],
     raw: null,
   };
