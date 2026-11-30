@@ -132,7 +132,7 @@ describe("no value from the payload in a diagnostic or a structural name", () =>
         },
         {
           name: "the names of elements nested too deep",
-          plant: (m) => `<${m}>`.repeat(257),
+          plant: (m) => `<${m}>${"<a>".repeat(256)}`,
           expectCode: "IHE_DEPTH_LIMIT",
         },
       ],
