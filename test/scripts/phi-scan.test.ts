@@ -647,6 +647,17 @@ describe("phi-scan ihe: markup that is not valid XML", () => {
     expectHit("u4.xml", ext, "ExternalIdentifier@value", ID_RULE, ["ZX4471"]);
   });
 
+  it("closes a tag whose last value is unquoted and ends in `/`", () => {
+    // Read as an open `family`, the text after it would land in `family`, not in `name`.
+    const xml = v3Message("<name><family nullFlavor=UNK/>Brixley</name>");
+    expectHit("v1.xml", xml, "name", NAME_RULE, ["Brixley"]);
+  });
+
+  it("closes a tag whose last value has no closing quote and ends in `/`", () => {
+    const xml = v3Message('<name><family nullFlavor="UNK/>Brixley</name>');
+    expectHit("v2.xml", xml, "name", NAME_RULE, ["Brixley"]);
+  });
+
   it("decodes character references inside a CDATA section", () => {
     const brix = "&#66;&#114;&#105;&#120;&#108;&#101;&#121;";
     const family = v3Message(`<name><family><![CDATA[${brix}]]></family></name>`);
