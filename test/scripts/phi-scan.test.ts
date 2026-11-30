@@ -566,6 +566,17 @@ describe("phi-scan ihe: markup that is not valid XML", () => {
     expectHit("x4.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
   });
 
+  it("ends an unquoted value at a quote or `=`, so the attribute after it is read", () => {
+    const tel = v3Message('<telecom use=HP"value="tel:+1-212-867-5309"/>');
+    expectHit("u1.xml", tel, "telecom@value", PHONE_RULE, ["867-5309"]);
+    const id = v3Message('<patient><id root=1.2.3"extension="ZX4471"/></patient>');
+    expectHit("u2.xml", id, "id@extension", ID_RULE, ["ZX4471"]);
+    const born = v3Message('<birthTime x=y"value="19720315"/>');
+    expectHit("u3.xml", born, "birthTime@value", DOB_RULE, ["19720315"]);
+    const ext = documentEntry(`<rim:ExternalIdentifier id=a=value="ZX4471^^^${AUTH}"/>`);
+    expectHit("u4.xml", ext, "ExternalIdentifier@value", ID_RULE, ["ZX4471"]);
+  });
+
   it("decodes character references inside a CDATA section", () => {
     const brix = "&#66;&#114;&#105;&#120;&#108;&#101;&#121;";
     const family = v3Message(`<name><family><![CDATA[${brix}]]></family></name>`);

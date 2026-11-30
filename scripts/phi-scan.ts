@@ -72,8 +72,8 @@
  *   their text in place, so a value written only in a comment is read. Broken
  *   quoting is read rather than dropped (see `readTag`): a quoted value with
  *   no closing quote ends at the tag's `>`, an unquoted value runs to white
- *   space or `>`, and a phone check reads the whole tag when its quoting is
- *   broken. Character references are decoded, twice-encoded ones included,
+ *   space, `>`, a quote or `=`, and a phone check reads the whole tag when its
+ *   quoting is broken. Character references are decoded, twice-encoded ones included,
  *   and inside a CDATA section too, in a second reading beside the text as
  *   written; in a `sourcePatientInfo` value the HL7 v2 escapes are decoded
  *   (`\Xhh..\` to its text), while other text between backslashes is kept.
@@ -491,9 +491,10 @@ interface Tag {
  *
  * Broken quoting is read rather than dropped. A quoted value with no closing quote before the next
  * `<` ends at its first `>`, which ends the tag (`name="sourcePatientInfo>`). An unquoted value runs
- * to white space or `>`, so it may hold `/`. And a tag whose quoting is broken (a value with no
- * closing quote, a closing quote with text right after it, a quote with no name before it) keeps
- * its text as written in `raw`, for the checks that can read a value out of it.
+ * to white space, `>`, a quote or `=`, so it may hold `/`. And a tag whose quoting is broken (an
+ * unquoted value, a value with no closing quote, a closing quote with text right after it, a quote
+ * with no name before it) keeps its text as written in `raw`, for the checks that can read a value
+ * out of it.
  */
 function readTag(src: string, at: number, n: number): Tag | null {
   let broken = false;
@@ -556,8 +557,11 @@ function readTag(src: string, at: number, n: number): Tag | null {
       j += 1;
       if (j < n && !/[\s/>]/.test(src[j] ?? "")) broken = true;
     } else {
+      // An unquoted value is not XML. It runs to white space, `<`, `>`, a quote or `=`, so it may
+      // hold `/` but cannot swallow the attribute after it.
+      broken = true;
       const valueStart = j;
-      while (j < n && !/[\s<>]/.test(src[j] ?? "")) j += 1;
+      while (j < n && !/[\s<>"'=]/.test(src[j] ?? "")) j += 1;
       // A `/` right before the `>` closes the tag rather than ending the value.
       if (src[j] === ">" && j > valueStart && src[j - 1] === "/") j -= 1;
       value = src.slice(valueStart, j);
