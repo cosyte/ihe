@@ -23,13 +23,16 @@ contract every Cosyte format parser shares, as [`@cosyte/hl7`](https://github.co
 
 ## Status
 
-Pre-alpha, on the 0.0.x line, and not yet published to npm. Nothing here reads or writes an IHE
-message yet: the grammar the parser reads is a placeholder until the standard's own replaces it.
+Pre-alpha, on the 0.0.x line, and not yet published to npm. The parser reads the XML of a SOAP
+message, reads the envelope and its WS-Addressing action, and recognizes nine messages in the body:
+Cross Gateway Patient Discovery (ITI-55), Cross Gateway Query (ITI-38), Cross Gateway Retrieve
+(ITI-39), and Provide and Register Document Set-b (ITI-41). It refuses any document type
+declaration, so it never expands an entity or fetches a file.
 
 What we plan to build here, in the open:
 
-- the patient discovery messages (HL7 version 3) and the document query, retrieve and push
-  messages with their document metadata, as the IHE cross-community profiles define them;
+- typed access to the content of each message: the patient demographics of a discovery request,
+  the slots of a query, and the document metadata of a registry object;
 - the SAML assertion and XML signature handling those profiles require;
 - the audit records they require.
 
@@ -49,10 +52,18 @@ Node 22 or later. No runtime dependencies.
 ```ts
 import { parseIhe, serializeIhe } from "@cosyte/ihe";
 
-const raw = "ABC|1|2\r\rDEF|3\r";
-const document = parseIhe(raw);
+const raw =
+  '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"' +
+  ' xmlns:a="http://www.w3.org/2005/08/addressing">' +
+  "<s:Header><a:Action>urn:ihe:iti:2007:CrossGatewayQuery</a:Action></s:Header>" +
+  '<s:Body><q:AdhocQueryRequest xmlns:q="urn:oasis:names:tc:ebxml-regrep:xsd:query:3.0"/>' +
+  "</s:Body></s:Envelope>";
 
-document.warnings.map((warning) => warning.code); // => ["IHE_EMPTY_SEGMENT"]
+const document = parseIhe(raw); // text, or UTF-8 bytes
+
+document.message; // => { kind: "XCA_QUERY_REQUEST", transaction: "ITI-38" }
+document.soap?.action; // => "urn:ihe:iti:2007:CrossGatewayQuery"
+document.warnings.map((warning) => warning.code); // => []
 serializeIhe(document) === raw; // => true
 ```
 

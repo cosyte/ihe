@@ -14,7 +14,7 @@ in [Current numbers](#current-numbers) below.
 
 `pnpm test:perf` runs the scaling gate from `@cosyte/test-utils/perf`, apart from the test suite
 and never under coverage. It asks whether parsing cost grows faster than the input: with four times
-the payloads, and with payloads four times longer, the cost must stay inside a fixed band. It does
+the messages, and with messages four times longer, the cost must stay inside a fixed band. It does
 not see a parser that is slower by a constant factor everywhere.
 
 ## Run it yourself

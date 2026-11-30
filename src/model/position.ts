@@ -1,18 +1,24 @@
 /**
- * Where a warning or an error points in a IHE cross-community exchange payload.
+ * Where a warning or an error points in an IHE message: the character where the construct it is
+ * about begins.
  *
- * `segmentIndex` counts segments from 0 in the order they appear: an index we assign to count
- * occurrences, not a number the standard assigns. A field number, where one is added, is the
- * standard's own and counts from 1.
+ * `offset` counts UTF-16 code units from 0 into the decoded text, after a byte order mark: an index
+ * we assign, so it starts at 0. `line` and `column` count from 1, as an editor does. A line ends at
+ * a line feed, at a carriage return, or at the two together, as XML reads line ends, and `column`
+ * counts UTF-16 code units from the start of the line.
  *
  * @example
  * ```ts
  * import type { IhePosition } from "@cosyte/ihe";
  *
- * const first: IhePosition = { segmentIndex: 0 };
+ * const start: IhePosition = { offset: 0, line: 1, column: 1 };
  * ```
  */
 export interface IhePosition {
-  /** The segment, counted from 0 in the order the payload holds them. */
-  readonly segmentIndex: number;
+  /** UTF-16 code units from the start of the text, counted from 0. */
+  readonly offset: number;
+  /** The line, counted from 1. */
+  readonly line: number;
+  /** UTF-16 code units from the start of the line, counted from 1. */
+  readonly column: number;
 }

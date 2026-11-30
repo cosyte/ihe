@@ -1,8 +1,10 @@
 /**
- * `@cosyte/ihe`: our IHE cross-community exchange parser. A parse is lenient by default and returns a deep-frozen document
- * with the warnings on it; `strict: true` throws at the first warning instead. A vendor profile
- * shapes the parse, and the serializer writes back what was read. Generators for property tests
- * are at `@cosyte/ihe/arbitraries`.
+ * `@cosyte/ihe`: our IHE cross-community exchange parser. It reads the XML of a SOAP message,
+ * reads the envelope, and recognizes the patient discovery, query, retrieve and
+ * provide-and-register messages in its body. A parse is lenient by default and returns a
+ * deep-frozen document with the warnings on it; `strict: true` throws at the first warning
+ * instead. A vendor profile marks the warnings a sender is known to produce, and the serializer
+ * writes back what was read. Generators for property tests are at `@cosyte/ihe/arbitraries`.
  *
  * @packageDocumentation
  */
@@ -15,11 +17,32 @@ export {
   type IheFatalCode,
   type IheProfileCode,
 } from "./errors.js";
-export type { IheDocument, IheSegment } from "./model/document.js";
+export type { IheDocument, IheSoap } from "./model/document.js";
+export {
+  IHE_MESSAGE_KINDS,
+  type IheMessage,
+  type IheMessageKind,
+  type IheTransaction,
+} from "./model/messages.js";
+export type {
+  IheAttribute,
+  IheCData,
+  IheComment,
+  IheElement,
+  IheNode,
+  IheProcessingInstruction,
+  IheText,
+} from "./model/node.js";
 export type { IhePosition } from "./model/position.js";
 export { parseIhe, type IheParseOptions } from "./parser/parse.js";
 export { IHE_WARNING_CODES, type IheWarning, type IheWarningCode } from "./parser/warnings.js";
-export { defineIheProfile, type IheProfile, type IheProfileInput } from "./profiles/define.js";
+export {
+  defineIheProfile,
+  partitionIheWarnings,
+  type IheProfile,
+  type IheProfileInput,
+  type IheWarningPartition,
+} from "./profiles/define.js";
 export { serializeIhe, type IheSerializeOptions } from "./serialize/serialize.js";
 
 /**
