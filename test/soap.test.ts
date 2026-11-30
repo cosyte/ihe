@@ -187,6 +187,12 @@ describe("the envelope", () => {
     ]);
   });
 
+  it("reads a root in the SOAP namespace that is not named Envelope as no envelope", () => {
+    const document = parseIhe(`<s:Body xmlns:s="http://www.w3.org/2003/05/soap-envelope"/>`);
+    expect(document).not.toHaveProperty("soap");
+    expect(document.warnings[0]?.code).toBe("IHE_NOT_SOAP_ENVELOPE");
+  });
+
   it("does not read a Header or Body in another namespace", () => {
     const raw =
       '<s:Envelope xmlns:s="http://www.w3.org/2003/05/soap-envelope"><Header/><Body/></s:Envelope>';

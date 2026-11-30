@@ -38,6 +38,7 @@ describe("the tree", () => {
     expect(root.children).toEqual(expected);
     expect(root.openTag).toBe("<a>");
     expect(root.closeTag).toBe("</a>");
+    expect(xmlCodes("<a>x<b/><![CDATA[<y>]]><!--c--><?pi data?></a>")).toEqual([]);
   });
 
   it("keeps a root written as one empty tag with no end tag", () => {
@@ -63,6 +64,11 @@ describe("the tree", () => {
       { type: "processing-instruction", target: "pi", data: "", raw: "<?pi?>" },
       { type: "processing-instruction", target: "pj", data: "", raw: "<?pj  ?>" },
     ]);
+  });
+
+  it("keeps the outermost element as the root, whatever it holds", () => {
+    expect(parseIhe("<a><b/><c></c></a>").root.name).toBe("a");
+    expect(parseIhe("<a><b><c/></b></a>").root.children).toHaveLength(1);
   });
 
   it("reads end tags with white space before the closing angle bracket", () => {
@@ -117,6 +123,10 @@ describe("attributes", () => {
       "<a/ >",
       "<a",
       "<a b='1'",
+      "<a b>",
+      '<a b ""x"/>',
+      "<a b=x x/>",
+      "<a ",
     ]) {
       expect(refusal(raw), raw).toEqual({ code: IHE_FATAL_CODES.IHE_MALFORMED_MARKUP, offset: 0 });
     }
@@ -143,8 +153,10 @@ describe("namespaces", () => {
       ["y", "y", undefined],
       ["xml:lang", "lang", "http://www.w3.org/XML/1998/namespace"],
     ]);
+    expect(root.attributes[2]).toMatchObject({ prefix: "p" });
     expect(root.attributes[3]).not.toHaveProperty("namespace");
     expect(root.attributes[3]).not.toHaveProperty("prefix");
+    expect(root.children[0]).not.toHaveProperty("prefix");
     expect(root.children[0]).toMatchObject({ name: "b", namespace: "urn:example:d" });
   });
 
@@ -227,6 +239,7 @@ describe("references", () => {
   it("decodes references in attribute values the same way", () => {
     const document = parseIhe('<a v="&lt;&#65;&nbsp;&"/>');
     expect(document.root.attributes[0]?.value).toBe("<A&nbsp;&");
+    expect(document.warnings[0]?.position.offset).toBe(15);
     expect(xmlCodes('<a v="&lt;&#65;&nbsp;&"/>')).toEqual([
       "IHE_UNRESOLVED_REFERENCE",
       "IHE_BARE_AMPERSAND",
@@ -299,11 +312,13 @@ describe("refusals", () => {
     ["<a/><![CDATA[x]]>", "IHE_CONTENT_OUTSIDE_ROOT", 4],
   ];
 
-  for (const [raw, code, offset] of cases) {
-    it(`refuses ${JSON.stringify(raw)} with ${code}`, () => {
+  // Each case is named by its index and code, never by its markup: a test name is a filter the
+  // mutation runner matches, and markup characters in it are a pattern of their own.
+  cases.forEach(([raw, code, offset], index) => {
+    it(`refuses case ${index} with ${code}`, () => {
       expect(refusal(raw)).toEqual({ code, offset });
     });
-  }
+  });
 
   it("refuses elements nested deeper than 256 levels", () => {
     const depth = 257;

@@ -52,20 +52,17 @@ function decode(raw: string | Uint8Array): string {
 function positions(text: string): (offset: number) => IhePosition {
   let lineStarts: number[] | undefined;
   return (offset) => {
-    if (lineStarts === undefined) {
-      lineStarts = [0];
-      for (let at = 0; at < text.length; at += 1) {
-        const character = text[at];
-        if (character === "\r" && text[at + 1] === "\n") at += 1;
-        if (character === "\r" || character === "\n") lineStarts.push(at + 1);
-      }
-    }
+    lineStarts ??= [
+      0,
+      ...[...text.matchAll(/\r\n?|\n/g)].map((match) => match.index + match[0].length),
+    ];
+    // The last line start at or before the offset: `low` is always one, and `high` never is.
     let low = 0;
-    let high = lineStarts.length - 1;
-    while (low < high) {
-      const middle = Math.ceil((low + high) / 2);
+    let high = lineStarts.length;
+    while (low + 1 < high) {
+      const middle = (low + high) >> 1;
       if (Number(lineStarts[middle]) <= offset) low = middle;
-      else high = middle - 1;
+      else high = middle;
     }
     return { offset, line: low + 1, column: offset - Number(lineStarts[low]) + 1 };
   };
@@ -128,8 +125,9 @@ export function parseIhe(raw: string | Uint8Array, options: IheParseOptions = {}
 
   const tree = readTree(text, { warn, fail });
   if (typeof raw !== "string" && tree.declaration !== undefined) {
-    const encoding = DECLARED_ENCODING.exec(tree.declaration.data)?.[2]?.toLowerCase();
-    if (encoding !== undefined && encoding !== "utf-8" && encoding !== "utf8") {
+    const match = DECLARED_ENCODING.exec(tree.declaration.data);
+    const encoding = match === null ? "utf-8" : String(match[2]).toLowerCase();
+    if (encoding !== "utf-8" && encoding !== "utf8") {
       fail("IHE_UNSUPPORTED_ENCODING", tree.declaration.offset);
     }
   }

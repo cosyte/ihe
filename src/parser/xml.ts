@@ -201,6 +201,12 @@ export function readTree(text: string, context: ReadContext): XmlTree {
     container().push(node);
   };
 
+  /** Find where a construct ends, or refuse it as cut short. */
+  const endOf = (terminator: string, from: number, start: number): number => {
+    const end = text.indexOf(terminator, from);
+    return end === -1 ? context.fail("IHE_MALFORMED_MARKUP", start) : end;
+  };
+
   /** Read the attributes of a start tag from `at`, and return them with the offset of its `>`. */
   const readAttributes = (
     at: number,
@@ -215,17 +221,15 @@ export function readTree(text: string, context: ReadContext): XmlTree {
       if (character === "/" && text[next + 1] === ">") {
         return { attributes, end: next + 2, empty: true };
       }
-      if (character === undefined || next === position) {
-        context.fail("IHE_MALFORMED_MARKUP", tagStart);
-      }
+      // An attribute needs white space before it; at the end of the text, the name read fails.
+      if (next === position) context.fail("IHE_MALFORMED_MARKUP", tagStart);
       const name = readName(next, tagStart);
       const equals = skipWhiteSpace(QNAME.lastIndex);
       if (text[equals] !== "=") context.fail("IHE_MALFORMED_MARKUP", tagStart);
       const open = skipWhiteSpace(equals + 1);
       const quote = text[open];
       if (quote !== '"' && quote !== "'") context.fail("IHE_MALFORMED_MARKUP", tagStart);
-      const close = text.indexOf(quote, open + 1);
-      if (close === -1) context.fail("IHE_MALFORMED_MARKUP", tagStart);
+      const close = endOf(quote, open + 1, tagStart);
       if (attributes.some((attribute) => attribute.name === name[0])) {
         context.fail("IHE_DUPLICATE_ATTRIBUTE", next);
       }
@@ -252,7 +256,6 @@ export function readTree(text: string, context: ReadContext): XmlTree {
     const declarations = attributes.filter(
       (attribute) => attribute.prefix === "xmlns" || attribute.name === "xmlns",
     );
-    if (declarations.length === 0) return outer;
     const scope = new Map(outer);
     for (const declaration of declarations) {
       const prefix = declaration.prefix === undefined ? "" : declaration.localName;
@@ -308,12 +311,10 @@ export function readTree(text: string, context: ReadContext): XmlTree {
     };
     offsets.set(element, start);
     // The root goes in no list: the document holds it apart from the prolog and the epilog.
-    stack.at(-1)?.element.children.push(element);
-    if (empty) {
-      if (stack.length === 0) root = element;
-    } else {
-      stack.push({ element, scope });
-    }
+    const parent = stack.at(-1);
+    if (parent === undefined) root = element;
+    else parent.element.children.push(element);
+    if (!empty) stack.push({ element, scope });
     return end;
   };
 
@@ -324,14 +325,7 @@ export function readTree(text: string, context: ReadContext): XmlTree {
     const open = stack.pop();
     if (open?.element.name !== name) context.fail("IHE_MISMATCHED_END_TAG", start);
     open.element.closeTag = text.slice(start, close + 1);
-    if (stack.length === 0) root = open.element;
     return close + 1;
-  };
-
-  /** Find where a construct ends, or refuse it as cut short. */
-  const endOf = (terminator: string, from: number, start: number): number => {
-    const end = text.indexOf(terminator, from);
-    return end === -1 ? context.fail("IHE_MALFORMED_MARKUP", start) : end;
   };
 
   const readInstruction = (start: number): number => {
@@ -376,7 +370,6 @@ export function readTree(text: string, context: ReadContext): XmlTree {
       return end + 3;
     }
     if (text.startsWith("<!DOCTYPE", start)) context.fail("IHE_DOCTYPE_REFUSED", start);
-    if (text.startsWith("<!", start)) context.fail("IHE_MALFORMED_MARKUP", start);
     if (text.startsWith("<?", start)) return readInstruction(start);
     if (text.startsWith("</", start)) return readEndTag(start);
     return readStartTag(start);
