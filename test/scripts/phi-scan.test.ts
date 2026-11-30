@@ -455,6 +455,17 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("c7.xml", cdata, "name/family", NAME_RULE, ["Brixley"]);
   });
 
+  it("reads a value written only inside a comment", () => {
+    const spiOnly = spi("<!-- PID-5|Brixley^Ondine -->");
+    expectHit("c8.xml", spiOnly, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley", "Ondine"]);
+    const half = spi("PID-5|<!-- Brixley -->");
+    expectHit("c9.xml", half, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const family = v3Message("<name><family><!-- Brixley --></family></name>");
+    expectHit("c10.xml", family, "name/family", NAME_RULE, ["Brixley"]);
+    const zip = v3Message("<addr><postalCode><!--99999--></postalCode></addr>");
+    expectHit("c11.xml", zip, "postalCode", ADDRESS_RULE, ["99999"]);
+  });
+
   it("reads a CDATA section that holds a `<`", () => {
     const xml = spi("<![CDATA[PID-5|Brixley^Ondine <x>]]>");
     expectHit("c3.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);

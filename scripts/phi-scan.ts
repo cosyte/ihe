@@ -67,7 +67,9 @@
  *   every attribute of a name is checked (a prefixed one never replaces
  *   another), and a quoted attribute value may hold `>`. Comment and CDATA
  *   markers are dropped and what they held is read, so a comment cannot split
- *   a value out of sight and a commented-out element is still read. Character
+ *   a value out of sight and a commented-out element is still read. An
+ *   element's text is checked twice, once without its comments and once with
+ *   their text in place, so a value written only in a comment is read. Character
  *   references are decoded, twice-encoded ones included, and in a
  *   `sourcePatientInfo` value the HL7 v2 escapes are decoded (`\Xhh..\` to its
  *   text), while other text between backslashes is kept. Every step is linear
@@ -427,13 +429,29 @@ interface Attr {
   readonly value: string;
 }
 
-/** An element: its local name, ASCII lower-cased, its attributes, and its own text. */
+/**
+ * An element: its local name, ASCII lower-cased, its attributes, and two readings of its own text.
+ * `text` drops comments, so a comment cannot split a value; `alt` keeps what each comment holds in
+ * place, so a value written only inside a comment is read too.
+ */
 interface Element {
   readonly local: string;
   readonly attrs: readonly Attr[];
   readonly offset: number;
   text: string;
+  alt: string;
   readonly children: Element[];
+}
+
+/** Append text to both readings of an element. */
+function addText(el: Element, s: string): void {
+  el.text += s;
+  el.alt += s;
+}
+
+/** The distinct readings of an element's own text, each checked on its own. */
+function readings(el: Element): string[] {
+  return el.alt === el.text ? [el.text] : [el.text, el.alt];
 }
 
 /** The local name of a qualified name, after any prefix, ASCII lower-cased. */
@@ -515,9 +533,10 @@ function readTag(src: string, at: number, n: number): Tag | null {
  * text; a `<` that does not start a tag is text. An end tag with no open element of its name is
  * ignored, and one with an open element closes everything opened after it.
  *
- * A comment is not text, so a comment cannot split a value (`Brix<!-- -->ley` reads as one name)
- * or sit in front of one; what it holds is still read for elements, so a commented-out patient is
- * still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
+ * A comment is not text in `text`, so a comment cannot split a value (`Brix<!-- -->ley` reads as
+ * one name) or sit in front of one. Its own text is kept in place in `alt`, so a value written only
+ * inside a comment is still read, and what it holds is read for elements, so a commented-out
+ * patient is still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
  * message carried inside one is scanned. An opening marker with no closing marker after it is
  * stepped over. Neither section can hold its own closing marker, so the nesting is shallow and the
  * whole reading stays linear in the length of the file.
@@ -550,12 +569,13 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
   const stack: Element[] = [root];
   const openCount = new Map<string, number>();
   const top = (): Element => stack[stack.length - 1] ?? root;
-  /** The element children land in, its own text discarded: for markup inside a comment or CDATA. */
+  /** The element children land in, for markup inside a comment or CDATA: its text is the caller's. */
   const detached = (): Element => ({
     local: "",
     attrs: [],
     offset: 0,
     text: "",
+    alt: "",
     children: top().children,
   });
   let i = from;
@@ -563,7 +583,7 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
     const found = src.indexOf("<", i);
     const lt = found === -1 || found >= to ? -1 : found;
     const textEnd = lt === -1 ? to : lt;
-    if (textEnd > i) top().text += decodeXml(src.slice(i, textEnd));
+    if (textEnd > i) addText(top(), decodeXml(src.slice(i, textEnd)));
     if (lt === -1) break;
     if (src.startsWith("<!--", lt)) {
       const close = closers.comment(lt + 4);
@@ -571,7 +591,9 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 4;
         continue;
       }
-      readInto(src, lt + 4, close, detached(), closers);
+      const inner = detached();
+      readInto(src, lt + 4, close, inner, closers);
+      top().alt += inner.alt;
       i = close + 3;
       continue;
     }
@@ -581,14 +603,14 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 9;
         continue;
       }
-      top().text += src.slice(lt + 9, close);
+      addText(top(), src.slice(lt + 9, close));
       readInto(src, lt + 9, close, detached(), closers);
       i = close + 3;
       continue;
     }
     const tag = readTag(src, lt, to);
     if (tag === null) {
-      top().text += "<";
+      addText(top(), "<");
       i = lt + 1;
       continue;
     }
@@ -603,7 +625,14 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
       }
       continue;
     }
-    const el: Element = { local: tag.local, attrs: tag.attrs, offset: lt, text: "", children: [] };
+    const el: Element = {
+      local: tag.local,
+      attrs: tag.attrs,
+      offset: lt,
+      text: "",
+      alt: "",
+      children: [],
+    };
     top().children.push(el);
     if (!tag.selfClosing) {
       stack.push(el);
@@ -614,7 +643,7 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
 
 /** Read a whole document leniently. See `readInto`. */
 function readXml(src: string): Element {
-  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+  const root: Element = { local: "", attrs: [], offset: 0, text: "", alt: "", children: [] };
   readInto(src, 0, src.length, root, {
     comment: nextFinder(src, "-->"),
     cdata: nextFinder(src, "]]>"),
@@ -816,18 +845,20 @@ function isNotDialed(value: string): boolean {
 /** The checks one element raises, given what its ancestors make of it. */
 function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings): void {
   const at = el.offset;
+  const texts = readings(el);
   switch (el.local) {
     case "given":
     case "family":
-      if (hasUndeclaredName(el.text, allow)) out.add(`name/${el.local}`, "name", at);
+      if (texts.some((t) => hasUndeclaredName(t, allow))) out.add(`name/${el.local}`, "name", at);
       break;
     case "name":
-      if (hasUndeclaredName(el.text, allow)) out.add("name", "name", at);
+      if (texts.some((t) => hasUndeclaredName(t, allow))) out.add("name", "name", at);
       break;
     case "value":
-      if (el.text.trim().length > 0) {
-        if (ctx.slot === "sourcepatientinfo") checkPidValue(el.text, at, allow, out);
-        else if (hasUndeclaredCx(el.text, allow)) out.add("Slot/Value", "identifier", at);
+      for (const t of texts) {
+        if (t.trim().length === 0) continue;
+        if (ctx.slot === "sourcepatientinfo") checkPidValue(t, at, allow, out);
+        else if (hasUndeclaredCx(t, allow)) out.add("Slot/Value", "identifier", at);
       }
       break;
     case "externalidentifier":
@@ -836,13 +867,14 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
       }
       break;
     case "streetaddressline":
-      if (streetUndeclared(el.text, allow)) out.add("streetAddressLine", "address", at);
+      if (texts.some((t) => streetUndeclared(t, allow)))
+        out.add("streetAddressLine", "address", at);
       break;
     case "city":
-      if (cityUndeclared(el.text, allow)) out.add("city", "address", at);
+      if (texts.some((t) => cityUndeclared(t, allow))) out.add("city", "address", at);
       break;
     case "postalcode":
-      if (zipUndeclared(el.text, allow)) out.add("postalCode", "address", at);
+      if (texts.some((t) => zipUndeclared(t, allow))) out.add("postalCode", "address", at);
       break;
     case "telecom":
       if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
