@@ -542,6 +542,39 @@ describe("phi-scan ihe: XML a value can hide in", () => {
   });
 });
 
+describe("phi-scan ihe: markup that is not valid XML", () => {
+  it("reads a slot whose name has no closing quote", () => {
+    const xml = documentEntry(
+      '<rim:Slot name="sourcePatientInfo><rim:ValueList>' +
+        "<rim:Value>PID-5|Brixley</rim:Value></rim:ValueList></rim:Slot>",
+    );
+    expectHit("x1.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads a value attribute swallowed by an earlier unclosed quote", () => {
+    const xml = v3Message('<telecom use="x value="tel:+1-212-867-5309"/>');
+    expectHit("x2.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads an unquoted attribute value that holds a `/`", () => {
+    const xml = v3Message("<telecom value=tel:+1-212/867-5309/>");
+    expectHit("x3.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads a value with no closing quote before the tag ends", () => {
+    const xml = v3Message('<telecom value="tel:+1-212-867-5309/>');
+    expectHit("x4.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("decodes character references inside a CDATA section", () => {
+    const brix = "&#66;&#114;&#105;&#120;&#108;&#101;&#121;";
+    const family = v3Message(`<name><family><![CDATA[${brix}]]></family></name>`);
+    expectHit("x5.xml", family, "name/family", NAME_RULE, []);
+    const pid = spi(`<![CDATA[PID-5|${brix}]]>`);
+    expectHit("x6.xml", pid, "sourcePatientInfo/PID-5", NAME_RULE, []);
+  });
+});
+
 describe("phi-scan ihe: HL7 v2 values in sourcePatientInfo", () => {
   it("reads text between backslashes that is not an escape", () => {
     expectHit("h1.xml", spi("PID-5|\\Brixley\\^\\Ondine\\"), "sourcePatientInfo/PID-5", NAME_RULE, [
@@ -694,6 +727,9 @@ describe("phi-scan ihe: time is linear in the input", () => {
     "unclosed given tags": () => "<given>".repeat(MB / 7),
     "given tags never ended": () => "<given \n".repeat(MB / 8),
     "unclosed quotes": () => '<a b="'.repeat(MB / 6),
+    "unclosed quotes ended by `>`": () => '<a b="x>'.repeat(MB / 8),
+    "telecom tags with broken quoting": () => '<telecom use="x value="1"/>'.repeat(MB / 27),
+    "unquoted values": () => "<a b=x/".repeat(MB / 7),
     "unclosed comments": () => "<!--".repeat(MB / 4),
     "unclosed CDATA": () => "<![CDATA[".repeat(MB / 9),
     "unclosed comments, then one closer": () => `${"<!--".repeat(MB / 4)}-->`,

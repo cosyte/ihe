@@ -69,11 +69,16 @@
  *   markers are dropped and what they held is read, so a comment cannot split
  *   a value out of sight and a commented-out element is still read. An
  *   element's text is checked twice, once without its comments and once with
- *   their text in place, so a value written only in a comment is read. Character
- *   references are decoded, twice-encoded ones included, and in a
- *   `sourcePatientInfo` value the HL7 v2 escapes are decoded (`\Xhh..\` to its
- *   text), while other text between backslashes is kept. Every step is linear
- *   in the length of the file, so no input can stall the scan.
+ *   their text in place, so a value written only in a comment is read. Broken
+ *   quoting is read rather than dropped (see `readTag`): a quoted value with
+ *   no closing quote ends at the tag's `>`, an unquoted value runs to white
+ *   space or `>`, and a phone check reads the whole tag when its quoting is
+ *   broken. Character references are decoded, twice-encoded ones included,
+ *   and inside a CDATA section too, in a second reading beside the text as
+ *   written; in a `sourcePatientInfo` value the HL7 v2 escapes are decoded
+ *   (`\Xhh..\` to its text), while other text between backslashes is kept.
+ *   A `PID-<n>|` marker is read wherever it sits in that value. Every step is
+ *   linear in the length of the file, so no input can stall the scan.
  *
  *   Each value is compared with `scripts/phi-allow-list.txt` (`NAME`, `DOB`,
  *   `ID`, `ADDR`, `CITY`, `ZIP`), with ASCII-only case folding. A birth date
@@ -441,6 +446,8 @@ interface Element {
   text: string;
   alt: string;
   readonly children: Element[];
+  /** The start tag as written, when its quoting is broken, else null. See `readTag`. */
+  readonly raw: string | null;
 }
 
 /** Append text to both readings of an element. */
@@ -472,6 +479,8 @@ interface Tag {
   readonly attrs: Attr[];
   /** The offset just past the tag's `>`. */
   readonly end: number;
+  /** The tag as written, kept only when its quoting is broken, else null. */
+  readonly raw: string | null;
 }
 
 /**
@@ -479,8 +488,15 @@ interface Tag {
  * runs past the next `<`: an XML tag cannot hold one, so meeting it means this was not a tag, and
  * the scan of a failed tag stops where the next attempt starts, which keeps the whole reading
  * linear.
+ *
+ * Broken quoting is read rather than dropped. A quoted value with no closing quote before the next
+ * `<` ends at its first `>`, which ends the tag (`name="sourcePatientInfo>`). An unquoted value runs
+ * to white space or `>`, so it may hold `/`. And a tag whose quoting is broken (a value with no
+ * closing quote, a closing quote with text right after it, a quote with no name before it) keeps
+ * its text as written in `raw`, for the checks that can read a value out of it.
  */
 function readTag(src: string, at: number, n: number): Tag | null {
+  let broken = false;
   let j = at + 1;
   const close = src[j] === "/";
   if (close) j += 1;
@@ -489,19 +505,26 @@ function readTag(src: string, at: number, n: number): Tag | null {
   if (j === nameStart) return null;
   const local = localName(src.slice(nameStart, j));
   const attrs: Attr[] = [];
+  const done = (selfClosing: boolean, end: number): Tag => ({
+    close,
+    selfClosing,
+    local,
+    attrs,
+    end,
+    raw: broken ? src.slice(at, end) : null,
+  });
   for (;;) {
     while (j < n && /\s/.test(src[j] ?? "")) j += 1;
     if (j >= n) return null;
     const c = src[j];
     if (c === "<") return null;
-    if (c === ">") return { close, selfClosing: false, local, attrs, end: j + 1 };
-    if (c === "/" && src[j + 1] === ">") {
-      return { close, selfClosing: true, local, attrs, end: j + 2 };
-    }
+    if (c === ">") return done(false, j + 1);
+    if (c === "/" && src[j + 1] === ">") return done(true, j + 2);
     const attrStart = j;
     while (j < n && !endsName(src[j] ?? "")) j += 1;
     if (j === attrStart) {
       // A stray `/`, `=` or quote with no name before it: step over it.
+      if (c === '"' || c === "'") broken = true;
       j += 1;
       continue;
     }
@@ -516,12 +539,27 @@ function readTag(src: string, at: number, n: number): Tag | null {
       const valueStart = j + 1;
       j = valueStart;
       while (j < n && src[j] !== q && src[j] !== "<") j += 1;
-      if (j >= n || src[j] === "<") return null;
+      if (j >= n || src[j] === "<") {
+        // No closing quote: the value ends at its first `>`, and so does the tag.
+        let gt = valueStart;
+        while (gt < j && src[gt] !== ">") gt += 1;
+        if (gt === j) return null;
+        broken = true;
+        const selfClosing = gt > valueStart && src[gt - 1] === "/";
+        attrs.push({
+          local: attrLocal,
+          value: decodeXml(src.slice(valueStart, gt - Number(selfClosing))),
+        });
+        return done(selfClosing, gt + 1);
+      }
       value = src.slice(valueStart, j);
       j += 1;
+      if (j < n && !/[\s/>]/.test(src[j] ?? "")) broken = true;
     } else {
       const valueStart = j;
-      while (j < n && !endsName(src[j] ?? "")) j += 1;
+      while (j < n && !/[\s<>]/.test(src[j] ?? "")) j += 1;
+      // A `/` right before the `>` closes the tag rather than ending the value.
+      if (src[j] === ">" && j > valueStart && src[j - 1] === "/") j -= 1;
       value = src.slice(valueStart, j);
     }
     attrs.push({ local: attrLocal, value: decodeXml(value) });
@@ -577,6 +615,7 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
     text: "",
     alt: "",
     children: top().children,
+    raw: null,
   });
   let i = from;
   while (i < to) {
@@ -603,7 +642,10 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 9;
         continue;
       }
-      addText(top(), src.slice(lt + 9, close));
+      // Read as written in `text`, and with its references decoded in `alt`.
+      const section = src.slice(lt + 9, close);
+      top().text += section;
+      top().alt += decodeXml(section);
       readInto(src, lt + 9, close, detached(), closers);
       i = close + 3;
       continue;
@@ -632,6 +674,7 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
       text: "",
       alt: "",
       children: [],
+      raw: tag.raw,
     };
     top().children.push(el);
     if (!tag.selfClosing) {
@@ -643,7 +686,15 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
 
 /** Read a whole document leniently. See `readInto`. */
 function readXml(src: string): Element {
-  const root: Element = { local: "", attrs: [], offset: 0, text: "", alt: "", children: [] };
+  const root: Element = {
+    local: "",
+    attrs: [],
+    offset: 0,
+    text: "",
+    alt: "",
+    children: [],
+    raw: null,
+  };
   readInto(src, 0, src.length, root, {
     comment: nextFinder(src, "-->"),
     cdata: nextFinder(src, "]]>"),
@@ -860,6 +911,17 @@ function isNotDialed(value: string): boolean {
   return /^\s*(?:mailto|https?|ftp):/i.test(value);
 }
 
+/**
+ * The values of a telecom-shaped element that may be dialed: its `value` attributes that are not a
+ * web or mail address, and, when its quoting is broken, the whole tag as written, since the value
+ * may sit inside another attribute's quotes.
+ */
+function dialedValues(el: Element): string[] {
+  const values = attrValues(el, "value").filter((v) => !isNotDialed(v));
+  if (el.raw !== null) values.push(decodeXml(el.raw));
+  return values;
+}
+
 /** The checks one element raises, given what its ancestors make of it. */
 function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings): void {
   const at = el.offset;
@@ -895,7 +957,7 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
       if (texts.some((t) => zipUndeclared(t, allow))) out.add("postalCode", "address", at);
       break;
     case "telecom":
-      if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+      if (dialedValues(el).some((v) => hasRealPhone(v, allow))) {
         out.add("telecom@value", "phone", at);
       }
       break;
@@ -908,7 +970,7 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
     }
   }
   if (ctx.patientTelecom && el.local === "value") {
-    if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+    if (dialedValues(el).some((v) => hasRealPhone(v, allow))) {
       out.add("patientTelecom/value@value", "phone", at);
     }
   }
