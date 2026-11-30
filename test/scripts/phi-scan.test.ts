@@ -50,12 +50,29 @@ interface RunResult {
   stderr: string;
 }
 
-function runScanner(args: string[]): RunResult {
+/**
+ * How long one scan may run before it is killed and the test fails. `spawnSync` blocks the event
+ * loop, so the test runner's own timeout cannot fire while it waits: without this limit a scan
+ * that slowed down would hold CI until the job's limit, rather than fail the test that found it.
+ * It is far above what a scan here costs, so only a real slowdown reaches it.
+ */
+const SCAN_TIME_LIMIT_MS = 20_000;
+
+function runScanner(args: string[], timeLimitMs = SCAN_TIME_LIMIT_MS): RunResult {
   const r = spawnSync(process.execPath, [TSX_CLI, SCANNER_PATH, ...args], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     shell: false,
+    timeout: timeLimitMs,
   });
+  const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  if (timedOut) {
+    throw new Error(
+      `the scanner did not finish within its time limit of ${String(timeLimitMs)} ms`,
+    );
+  }
+  if (r.error !== undefined) throw r.error;
+  if (r.signal !== null) throw new Error(`the scanner was killed by ${r.signal}`);
   return { code: r.status ?? -1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }
 
@@ -126,6 +143,14 @@ describe("phi-scan starter: paths mode reads EVERY path it was given", () => {
     expect(r.code, `stderr: ${r.stderr}`).toBe(1);
     expect(r.stderr).toMatch(/second-dirty\.txt/);
     expect(r.stderr).toMatch(/segment=\(ssn\)/);
+  });
+});
+
+describe("phi-scan starter: a scan has a time limit", () => {
+  it("throws when the scanner runs past its limit, rather than waiting on it", () => {
+    const path = join(dir, "limit.txt");
+    writeFileSync(path, "ordinary text\n");
+    expect(() => runScanner([path], 1)).toThrow(/time limit/);
   });
 });
 
@@ -455,9 +480,52 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("c7.xml", cdata, "name/family", NAME_RULE, ["Brixley"]);
   });
 
+  it("reads a value written only inside a comment", () => {
+    const spiOnly = spi("<!-- PID-5|Brixley^Ondine -->");
+    expectHit("c8.xml", spiOnly, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley", "Ondine"]);
+    const half = spi("PID-5|<!-- Brixley -->");
+    expectHit("c9.xml", half, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const family = v3Message("<name><family><!-- Brixley --></family></name>");
+    expectHit("c10.xml", family, "name/family", NAME_RULE, ["Brixley"]);
+    const zip = v3Message("<addr><postalCode><!--99999--></postalCode></addr>");
+    expectHit("c11.xml", zip, "postalCode", ADDRESS_RULE, ["99999"]);
+  });
+
+  it("reads a name element written only inside a comment", () => {
+    const xml = v3Message("<name><!-- Brixley --></name>");
+    expectHit("c15.xml", xml, "name", NAME_RULE, ["Brixley"]);
+  });
+
+  it("passes a prose comment beside a value", () => {
+    expectClean(
+      "c16.xml",
+      v3Message("<name><family>Avery<!-- the family name --></family></name>"),
+    );
+    expectClean("c17.xml", v3Message("<addr><city>Synthville<!-- TODO confirm --></city></addr>"));
+    expectClean("c18.xml", spi("PID-5|Synthetic<!-- the patient -->"));
+  });
+
   it("reads a CDATA section that holds a `<`", () => {
     const xml = spi("<![CDATA[PID-5|Brixley^Ondine <x>]]>");
     expectHit("c3.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads a PID value behind other text, such as a nested CDATA marker", () => {
+    const nested = spi("<![CDATA[<![CDATA[PID-5|Brixley]]>]]>");
+    expectHit("c12.xml", nested, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const tagged = spi("&lt;x&gt;PID-7|19720315");
+    expectHit("c13.xml", tagged, "sourcePatientInfo/PID-7", DOB_RULE, ["19720315"]);
+    const second = spi("PID-8|F PID-5|Brixley");
+    expectHit("c14.xml", second, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads a PID field number of any length, and a field that holds another marker", () => {
+    const zeros = spi("PID-00005|Brixley");
+    expectHit("k1.xml", zeros, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const inner = spi("PID-5|PID-1|Brixley");
+    expectHit("k2.xml", inner, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const unread = spi("PID-5|Avery PID-99|Brixley");
+    expectHit("k3.xml", unread, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
   });
 
   it("reads past a `>` inside an earlier quoted attribute", () => {
@@ -494,6 +562,108 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("s1.xml", upper, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
     const spaced = documentEntry(slot(" sourcePatientInfo", "PID-5 |Brixley"));
     expectHit("s2.xml", spaced, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+});
+
+describe("phi-scan ihe: markup that is not valid XML", () => {
+  it("reads a slot whose name has no closing quote", () => {
+    const xml = documentEntry(
+      '<rim:Slot name="sourcePatientInfo><rim:ValueList>' +
+        "<rim:Value>PID-5|Brixley</rim:Value></rim:ValueList></rim:Slot>",
+    );
+    expectHit("x1.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads an id with its authority in a slot whose name has no closing quote", () => {
+    const xml = documentEntry(
+      '<rim:Slot name="sourcePatientInfo><rim:ValueList>' +
+        `<rim:Value>ZX4471^^^${AUTH}</rim:Value></rim:ValueList></rim:Slot>`,
+    );
+    expectHit("x7.xml", xml, "Slot/Value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("reads an id with its authority in a sourcePatientInfo value with no PID marker", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", `ZX4471^^^${AUTH}`));
+    expectHit("x8.xml", xml, "Slot/Value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("passes a declared id in PID-3, with the marker in front of it", () => {
+    expectClean("x9.xml", spi(`PID-3|SYNTHPAT0001^^^${AUTH}`));
+  });
+
+  it("reads a value attribute swallowed by an earlier unclosed quote", () => {
+    const xml = v3Message('<telecom use="x value="tel:+1-212-867-5309"/>');
+    expectHit("x2.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads a birth time, an id and an external identifier swallowed by an earlier quote", () => {
+    const born = v3Message('<birthTime nullFlavor="x value="19720315"/>');
+    expectHit("b1.xml", born, "birthTime@value", DOB_RULE, ["19720315"]);
+    const id = v3Message('<patient><id nullFlavor="x extension="ZX4471"/></patient>');
+    expectHit("b2.xml", id, "id@extension", ID_RULE, ["ZX4471"]);
+    const ssn = v3Message(
+      '<patientPerson><id root="2.16.840.1.113883.4.1" use="x extension="482039175"/></patientPerson>',
+    );
+    expectHit("b3.xml", ssn, "id@extension", SSN_RULE, ["482039175"]);
+    const ext = documentEntry(`<rim:ExternalIdentifier id="x value="ZX4471^^^${AUTH}"/>`);
+    expectHit("b4.xml", ext, "ExternalIdentifier@value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("passes a web or mail address swallowed by an earlier quote", () => {
+    expectClean("b5.xml", v3Message('<telecom use="x value="https://example.com/12345678"/>'));
+    expectClean("b6.xml", v3Message('<telecom use="x value="mailto:a12345678@example.com"/>'));
+  });
+
+  it("reads a broken tag whose only sign is a quote with no name before it", () => {
+    // The closing quote of `use` is followed by a space, so only the stray quote after the
+    // phone number marks the tag broken.
+    const xml = v3Message('<telecom use="x value=" tel:+1-212-867-5309"/>');
+    expectHit("b7.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads a broken tag whose only sign is a value with no closing quote", () => {
+    const xml = v3Message('<telecom use="x value=tel:+1-212-867-5309/>');
+    expectHit("b8.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads an unquoted attribute value that holds a `/`", () => {
+    const xml = v3Message("<telecom value=tel:+1-212/867-5309/>");
+    expectHit("x3.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads a value with no closing quote before the tag ends", () => {
+    const xml = v3Message('<telecom value="tel:+1-212-867-5309/>');
+    expectHit("x4.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("ends an unquoted value at a quote or `=`, so the attribute after it is read", () => {
+    const tel = v3Message('<telecom use=HP"value="tel:+1-212-867-5309"/>');
+    expectHit("u1.xml", tel, "telecom@value", PHONE_RULE, ["867-5309"]);
+    const id = v3Message('<patient><id root=1.2.3"extension="ZX4471"/></patient>');
+    expectHit("u2.xml", id, "id@extension", ID_RULE, ["ZX4471"]);
+    const born = v3Message('<birthTime x=y"value="19720315"/>');
+    expectHit("u3.xml", born, "birthTime@value", DOB_RULE, ["19720315"]);
+    const ext = documentEntry(`<rim:ExternalIdentifier id=a=value="ZX4471^^^${AUTH}"/>`);
+    expectHit("u4.xml", ext, "ExternalIdentifier@value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("closes a tag whose last value is unquoted and ends in `/`", () => {
+    // Read as an open `family`, the text after it would land in `family`, not in `name`.
+    const xml = v3Message("<name><family nullFlavor=UNK/>Brixley</name>");
+    expectHit("v1.xml", xml, "name", NAME_RULE, ["Brixley"]);
+  });
+
+  it("closes a tag whose last value has no closing quote and ends in `/`", () => {
+    const xml = v3Message('<name><family nullFlavor="UNK/>Brixley</name>');
+    expectHit("v2.xml", xml, "name", NAME_RULE, ["Brixley"]);
+  });
+
+  it("decodes character references inside a CDATA section", () => {
+    const brix = "&#66;&#114;&#105;&#120;&#108;&#101;&#121;";
+    const family = v3Message(`<name><family><![CDATA[${brix}]]></family></name>`);
+    expectHit("x5.xml", family, "name/family", NAME_RULE, []);
+    const pid = spi(`<![CDATA[PID-5|${brix}]]>`);
+    expectHit("x6.xml", pid, "sourcePatientInfo/PID-5", NAME_RULE, []);
   });
 });
 
@@ -649,6 +819,9 @@ describe("phi-scan ihe: time is linear in the input", () => {
     "unclosed given tags": () => "<given>".repeat(MB / 7),
     "given tags never ended": () => "<given \n".repeat(MB / 8),
     "unclosed quotes": () => '<a b="'.repeat(MB / 6),
+    "unclosed quotes ended by `>`": () => '<a b="x>'.repeat(MB / 8),
+    "telecom tags with broken quoting": () => '<telecom use="x value="1"/>'.repeat(MB / 27),
+    "unquoted values": () => "<a b=x/".repeat(MB / 7),
     "unclosed comments": () => "<!--".repeat(MB / 4),
     "unclosed CDATA": () => "<![CDATA[".repeat(MB / 9),
     "unclosed comments, then one closer": () => `${"<!--".repeat(MB / 4)}-->`,
@@ -656,6 +829,8 @@ describe("phi-scan ihe: time is linear in the input", () => {
     "deep nesting": () => "<patient>".repeat(MB / 18) + "</patient>".repeat(MB / 18),
     "close tags with nothing open": () => "<a>" + "</b>".repeat(MB / 4),
     backslashes: () => spi(`PID-5|${"\\".repeat(MB)}`),
+    "PID markers": () => spi("PID-5|".repeat(MB / 6)),
+    "space after a PID marker with no bar": () => spi(`PID-5${" ".repeat(MB)}x`),
     references: () => `<family>${"&amp;".repeat(MB / 5)}</family>`,
   };
 

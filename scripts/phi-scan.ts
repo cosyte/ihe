@@ -33,13 +33,16 @@
  *   the places IHE ITI messages carry a patient's details, in every file the
  *   scan reads:
  *
- *     sourcePatientInfo/PID-n   a value of the XDS `sourcePatientInfo` slot,
- *                               read as the HL7 v2 PID field it names: names in
+ *     sourcePatientInfo/PID-n   a slot value holding a `PID-<n>|` marker, the
+ *                               shape of the XDS `sourcePatientInfo` slot (in
+ *                               any slot, so a slot name the reading lost
+ *                               cannot hide it), read as the HL7 v2 PID field
+ *                               it names: names in
  *                               PID-5, PID-6 and PID-9, the birth date in PID-7,
  *                               ids in PID-2, PID-3, PID-4, PID-18 and PID-20,
  *                               the SSN in PID-19, the address in PID-11, and
  *                               phone numbers in PID-13 and PID-14
- *     Slot/Value                any other ebRIM slot value holding an id with
+ *     Slot/Value                any other slot value holding an id with
  *                               an assigning authority or a type code
  *                               (`id^^^&oid&ISO`, `id^^^^MR`), the shape of
  *                               `sourcePatientId` and of the patient id
@@ -67,11 +70,20 @@
  *   every attribute of a name is checked (a prefixed one never replaces
  *   another), and a quoted attribute value may hold `>`. Comment and CDATA
  *   markers are dropped and what they held is read, so a comment cannot split
- *   a value out of sight and a commented-out element is still read. Character
- *   references are decoded, twice-encoded ones included, and in a
- *   `sourcePatientInfo` value the HL7 v2 escapes are decoded (`\Xhh..\` to its
- *   text), while other text between backslashes is kept. Every step is linear
- *   in the length of the file, so no input can stall the scan.
+ *   a value out of sight and a commented-out element is still read. When an
+ *   element's text outside its comments holds no value, its text is checked
+ *   again with their text in place, so a value written only in a comment is
+ *   read; a comment beside a value is taken for prose and not read. Broken
+ *   quoting is read rather than dropped (see `readTag`): a quoted value with
+ *   no closing quote ends at the tag's `>`, an unquoted value runs to white
+ *   space, `>`, a quote or `=`, and when a tag's quoting is broken each
+ *   attribute check also reads the values its text as written holds for that
+ *   name, so a value inside another attribute's quotes is read. Character references are decoded, twice-encoded ones included,
+ *   and inside a CDATA section too, in a second reading beside the text as
+ *   written; in a `sourcePatientInfo` value the HL7 v2 escapes are decoded
+ *   (`\Xhh..\` to its text), while other text between backslashes is kept.
+ *   A `PID-<n>|` marker is read wherever it sits in that value. Every step is
+ *   linear in the length of the file, so no input can stall the scan.
  *
  *   Each value is compared with `scripts/phi-allow-list.txt` (`NAME`, `DOB`,
  *   `ID`, `ADDR`, `CITY`, `ZIP`), with ASCII-only case folding. A birth date
@@ -88,7 +100,8 @@
  *   in runs of fewer than seven digits joined by other characters; a patient
  *   id with no assigning authority or type code outside PID-2,
  *   PID-3, PID-4, PID-18 and PID-20; an HL7 v3 id outside the four elements
- *   named above; free text in a document's content or in a `Description` or
+ *   named above; a value written in a comment beside other text in the same
+ *   element; free text in a document's content or in a `Description` or
  *   `Name` localized string; and any value in a message the XML matching
  *   cannot read, such as one split across string concatenation in source.
  *   A green `pnpm phi-scan` means none of these shapes was found, not that a
@@ -427,13 +440,44 @@ interface Attr {
   readonly value: string;
 }
 
-/** An element: its local name, ASCII lower-cased, its attributes, and its own text. */
+/**
+ * An element: its local name, ASCII lower-cased, its attributes, and three readings of its own
+ * text. `text` drops comments, so a comment cannot split a value, and keeps a CDATA section as
+ * written. `decoded` is `text` with the character references in its CDATA sections decoded.
+ * `commented` is `decoded` with what each comment holds kept in place, so a value written only
+ * inside a comment is read too. See `readings` for when each is checked.
+ */
 interface Element {
   readonly local: string;
   readonly attrs: readonly Attr[];
   readonly offset: number;
   text: string;
+  decoded: string;
+  commented: string;
   readonly children: Element[];
+  /** The start tag as written, when its quoting is broken, else null. See `readTag`. */
+  readonly raw: string | null;
+}
+
+/** Append text to every reading of an element. */
+function addText(el: Element, s: string): void {
+  el.text += s;
+  el.decoded += s;
+  el.commented += s;
+}
+
+/**
+ * The distinct readings of an element's own text, each checked on its own. `text` and `decoded`
+ * always. `commented` only when the text outside comments holds no value of its own (it is blank,
+ * or holds nothing but `PID-<n>|` markers): a comment beside a value is usually prose about it
+ * (`Avery<!-- the family name -->`), and prose read as a name would flag a synthetic value.
+ */
+function readings(el: Element): string[] {
+  const out = [el.text];
+  if (el.decoded !== el.text) out.push(el.decoded);
+  const own = el.decoded.replace(PID_START, "").trim();
+  if (own.length === 0 && el.commented !== el.decoded) out.push(el.commented);
+  return out;
 }
 
 /** The local name of a qualified name, after any prefix, ASCII lower-cased. */
@@ -454,6 +498,8 @@ interface Tag {
   readonly attrs: Attr[];
   /** The offset just past the tag's `>`. */
   readonly end: number;
+  /** The tag as written, kept only when its quoting is broken, else null. */
+  readonly raw: string | null;
 }
 
 /**
@@ -461,8 +507,16 @@ interface Tag {
  * runs past the next `<`: an XML tag cannot hold one, so meeting it means this was not a tag, and
  * the scan of a failed tag stops where the next attempt starts, which keeps the whole reading
  * linear.
+ *
+ * Broken quoting is read rather than dropped. A quoted value with no closing quote before the next
+ * `<` ends at its first `>`, which ends the tag (`name="sourcePatientInfo>`). An unquoted value runs
+ * to white space, `>`, a quote or `=`, so it may hold `/`. And a tag whose quoting is broken (an
+ * unquoted value, a value with no closing quote, a closing quote with text right after it, a quote
+ * with no name before it) keeps its text as written in `raw`, for the checks that can read a value
+ * out of it.
  */
 function readTag(src: string, at: number, n: number): Tag | null {
+  let broken = false;
   let j = at + 1;
   const close = src[j] === "/";
   if (close) j += 1;
@@ -471,19 +525,26 @@ function readTag(src: string, at: number, n: number): Tag | null {
   if (j === nameStart) return null;
   const local = localName(src.slice(nameStart, j));
   const attrs: Attr[] = [];
+  const done = (selfClosing: boolean, end: number): Tag => ({
+    close,
+    selfClosing,
+    local,
+    attrs,
+    end,
+    raw: broken ? src.slice(at, end) : null,
+  });
   for (;;) {
     while (j < n && /\s/.test(src[j] ?? "")) j += 1;
     if (j >= n) return null;
     const c = src[j];
     if (c === "<") return null;
-    if (c === ">") return { close, selfClosing: false, local, attrs, end: j + 1 };
-    if (c === "/" && src[j + 1] === ">") {
-      return { close, selfClosing: true, local, attrs, end: j + 2 };
-    }
+    if (c === ">") return done(false, j + 1);
+    if (c === "/" && src[j + 1] === ">") return done(true, j + 2);
     const attrStart = j;
     while (j < n && !endsName(src[j] ?? "")) j += 1;
     if (j === attrStart) {
       // A stray `/`, `=` or quote with no name before it: step over it.
+      if (c === '"' || c === "'") broken = true;
       j += 1;
       continue;
     }
@@ -498,12 +559,30 @@ function readTag(src: string, at: number, n: number): Tag | null {
       const valueStart = j + 1;
       j = valueStart;
       while (j < n && src[j] !== q && src[j] !== "<") j += 1;
-      if (j >= n || src[j] === "<") return null;
+      if (j >= n || src[j] === "<") {
+        // No closing quote: the value ends at its first `>`, and so does the tag.
+        let gt = valueStart;
+        while (gt < j && src[gt] !== ">") gt += 1;
+        if (gt === j) return null;
+        broken = true;
+        const selfClosing = gt > valueStart && src[gt - 1] === "/";
+        attrs.push({
+          local: attrLocal,
+          value: decodeXml(src.slice(valueStart, gt - Number(selfClosing))),
+        });
+        return done(selfClosing, gt + 1);
+      }
       value = src.slice(valueStart, j);
       j += 1;
+      if (j < n && !/[\s/>]/.test(src[j] ?? "")) broken = true;
     } else {
+      // An unquoted value is not XML. It runs to white space, `<`, `>`, a quote or `=`, so it may
+      // hold `/` but cannot swallow the attribute after it.
+      broken = true;
       const valueStart = j;
-      while (j < n && !endsName(src[j] ?? "")) j += 1;
+      while (j < n && !/[\s<>"'=]/.test(src[j] ?? "")) j += 1;
+      // A `/` right before the `>` closes the tag rather than ending the value.
+      if (src[j] === ">" && j > valueStart && src[j - 1] === "/") j -= 1;
       value = src.slice(valueStart, j);
     }
     attrs.push({ local: attrLocal, value: decodeXml(value) });
@@ -515,9 +594,10 @@ function readTag(src: string, at: number, n: number): Tag | null {
  * text; a `<` that does not start a tag is text. An end tag with no open element of its name is
  * ignored, and one with an open element closes everything opened after it.
  *
- * A comment is not text, so a comment cannot split a value (`Brix<!-- -->ley` reads as one name)
- * or sit in front of one; what it holds is still read for elements, so a commented-out patient is
- * still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
+ * A comment is not text in `text`, so a comment cannot split a value (`Brix<!-- -->ley` reads as
+ * one name) or sit in front of one. Its own text is kept in place in `commented`, so a value written
+ * only inside a comment is still read, and what it holds is read for elements, so a commented-out
+ * patient is still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
  * message carried inside one is scanned. An opening marker with no closing marker after it is
  * stepped over. Neither section can hold its own closing marker, so the nesting is shallow and the
  * whole reading stays linear in the length of the file.
@@ -550,20 +630,23 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
   const stack: Element[] = [root];
   const openCount = new Map<string, number>();
   const top = (): Element => stack[stack.length - 1] ?? root;
-  /** The element children land in, its own text discarded: for markup inside a comment or CDATA. */
+  /** The element children land in, for markup inside a comment or CDATA: its text is the caller's. */
   const detached = (): Element => ({
     local: "",
     attrs: [],
     offset: 0,
     text: "",
+    decoded: "",
+    commented: "",
     children: top().children,
+    raw: null,
   });
   let i = from;
   while (i < to) {
     const found = src.indexOf("<", i);
     const lt = found === -1 || found >= to ? -1 : found;
     const textEnd = lt === -1 ? to : lt;
-    if (textEnd > i) top().text += decodeXml(src.slice(i, textEnd));
+    if (textEnd > i) addText(top(), decodeXml(src.slice(i, textEnd)));
     if (lt === -1) break;
     if (src.startsWith("<!--", lt)) {
       const close = closers.comment(lt + 4);
@@ -571,7 +654,9 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 4;
         continue;
       }
-      readInto(src, lt + 4, close, detached(), closers);
+      const inner = detached();
+      readInto(src, lt + 4, close, inner, closers);
+      top().commented += inner.commented;
       i = close + 3;
       continue;
     }
@@ -581,14 +666,19 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
         i = lt + 9;
         continue;
       }
-      top().text += src.slice(lt + 9, close);
+      // Read as written in `text`, and with its references decoded in the other two readings.
+      const section = src.slice(lt + 9, close);
+      const decoded = decodeXml(section);
+      top().text += section;
+      top().decoded += decoded;
+      top().commented += decoded;
       readInto(src, lt + 9, close, detached(), closers);
       i = close + 3;
       continue;
     }
     const tag = readTag(src, lt, to);
     if (tag === null) {
-      top().text += "<";
+      addText(top(), "<");
       i = lt + 1;
       continue;
     }
@@ -603,7 +693,16 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
       }
       continue;
     }
-    const el: Element = { local: tag.local, attrs: tag.attrs, offset: lt, text: "", children: [] };
+    const el: Element = {
+      local: tag.local,
+      attrs: tag.attrs,
+      offset: lt,
+      text: "",
+      decoded: "",
+      commented: "",
+      children: [],
+      raw: tag.raw,
+    };
     top().children.push(el);
     if (!tag.selfClosing) {
       stack.push(el);
@@ -614,7 +713,16 @@ function readInto(src: string, from: number, to: number, root: Element, closers:
 
 /** Read a whole document leniently. See `readInto`. */
 function readXml(src: string): Element {
-  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+  const root: Element = {
+    local: "",
+    attrs: [],
+    offset: 0,
+    text: "",
+    decoded: "",
+    commented: "",
+    children: [],
+    raw: null,
+  };
   readInto(src, 0, src.length, root, {
     comment: nextFinder(src, "-->"),
     cdata: nextFinder(src, "]]>"),
@@ -622,9 +730,35 @@ function readXml(src: string): Element {
   return root;
 }
 
-/** Every value of an attribute with this local name, prefixed or not: none replaces another. */
+/** The patterns that find an attribute by name in a tag's text as written, built once per name. */
+const RAW_ATTR = new Map<string, RegExp>();
+
+/**
+ * Every value written after `<local>=` in a tag's text as written, under any prefix and in any
+ * letter case: what follows the `=` up to its closing quote, `<` or `>` when it opens with a
+ * quote, else up to white space, a quote, `<` or `>`. This reads a value that sits inside another
+ * attribute's quotes, where the attribute reading never sees it.
+ */
+function rawAttrValues(raw: string, local: string): string[] {
+  let re = RAW_ATTR.get(local);
+  if (re === undefined) {
+    re = new RegExp(
+      `(?:^|[\\s"'=:<])${local}\\s*=\\s*(?:"([^"<>]*)|'([^'<>]*)|([^\\s"'<>]*))`,
+      "gi",
+    );
+    RAW_ATTR.set(local, re);
+  }
+  return [...raw.matchAll(re)].map((m) => decodeXml(m[1] ?? m[2] ?? m[3] ?? ""));
+}
+
+/**
+ * Every value of an attribute with this local name, prefixed or not: none replaces another. When
+ * the tag's quoting is broken, the values its text as written holds for that name are added too.
+ */
 function attrValues(el: Element, local: string): string[] {
-  return el.attrs.filter((a) => a.local === local).map((a) => a.value);
+  const values = el.attrs.filter((a) => a.local === local).map((a) => a.value);
+  if (el.raw !== null) values.push(...rawAttrValues(el.raw, local));
+  return values;
 }
 
 // ---------------------------------------------------------------------------
@@ -761,12 +895,42 @@ function hasUndeclaredCx(value: string, allow: AllowList): boolean {
   return false;
 }
 
-/** One `sourcePatientInfo` value: `PID-<n>|<field>`. */
+/** Where a `sourcePatientInfo` field starts: `PID-<n>|`, anywhere in the value. */
+const PID_START = /PID-(\d+)\s*\|/gi;
+
+/** True when a value holds a `PID-<n>|` marker. */
+function hasPidMarker(value: string): boolean {
+  return /PID-\d+\s*\|/i.test(value);
+}
+
+/**
+ * One `sourcePatientInfo` value: `PID-<n>|<field>`. The marker is looked for anywhere in the value,
+ * not only at its start, so text in front of it (a nested CDATA marker, an escaped tag) cannot hide
+ * the field. The field is read two ways, and both are checked: the first marker's field runs to the
+ * end of the value, so a marker inside it (`PID-5|PID-1|...`) cannot end it early; and each later
+ * marker's field runs to the marker after it or the end, so a second field in the value is read as
+ * the field it names. Both ways read each part of the value at most twice, so the check stays
+ * linear: a later field that ran to the end would read the value once per marker.
+ */
 function checkPidValue(value: string, at: number, allow: AllowList, out: Findings): void {
-  const m = /^\s*PID-(\d+)\s*\|([\s\S]*)$/i.exec(value);
-  if (m === null) return;
-  const n = Number(m[1]);
-  const field = m[2] ?? "";
+  const starts = [...value.matchAll(PID_START)];
+  const first = starts[0];
+  if (first === undefined) return;
+  checkPidField(Number(first[1]), value.slice(first.index + first[0].length), at, allow, out);
+  starts.slice(1).forEach((m, k) => {
+    const end = starts[k + 2]?.index ?? value.length;
+    checkPidField(Number(m[1]), value.slice(m.index + m[0].length, end), at, allow, out);
+  });
+}
+
+/** One field of a `sourcePatientInfo` value, read as the PID field `n`. */
+function checkPidField(
+  n: number,
+  field: string,
+  at: number,
+  allow: AllowList,
+  out: Findings,
+): void {
   const place = `sourcePatientInfo/PID-${String(n)}`;
   for (const rep of field.split("~")) {
     const comps = rep.split("^").map(decodeV2);
@@ -798,8 +962,6 @@ function checkPidValue(value: string, at: number, allow: AllowList, out: Finding
 
 /** What an element's ancestors make of it. */
 interface Context {
-  /** The slot this element sits in, its name trimmed and ASCII lower-cased, or null. */
-  readonly slot: string | null;
   /** Inside one of `V3_PATIENT_ID_CONTAINERS`. */
   readonly patientIds: boolean;
   /** The birth-time place this element's `value` attributes report, or null. */
@@ -813,21 +975,32 @@ function isNotDialed(value: string): boolean {
   return /^\s*(?:mailto|https?|ftp):/i.test(value);
 }
 
+/** The values of a telecom-shaped element that may be dialed: not a web or mail address. */
+function dialedValues(el: Element): string[] {
+  return attrValues(el, "value").filter((v) => !isNotDialed(v));
+}
+
 /** The checks one element raises, given what its ancestors make of it. */
 function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings): void {
   const at = el.offset;
+  const texts = readings(el);
   switch (el.local) {
     case "given":
     case "family":
-      if (hasUndeclaredName(el.text, allow)) out.add(`name/${el.local}`, "name", at);
+      if (texts.some((t) => hasUndeclaredName(t, allow))) out.add(`name/${el.local}`, "name", at);
       break;
     case "name":
-      if (hasUndeclaredName(el.text, allow)) out.add("name", "name", at);
+      if (texts.some((t) => hasUndeclaredName(t, allow))) out.add("name", "name", at);
       break;
     case "value":
-      if (el.text.trim().length > 0) {
-        if (ctx.slot === "sourcepatientinfo") checkPidValue(el.text, at, allow, out);
-        else if (hasUndeclaredCx(el.text, allow)) out.add("Slot/Value", "identifier", at);
+      // A value with a PID marker is read as PID fields, in any slot, so a slot name the reading
+      // lost cannot switch the check off. Any other value is read for an id with an authority,
+      // in every slot, `sourcePatientInfo` included. (A PID field such as an address can have the
+      // shape of an id with an authority, so a PID value is not read that way.)
+      for (const t of texts) {
+        if (t.trim().length === 0) continue;
+        if (hasPidMarker(t)) checkPidValue(t, at, allow, out);
+        else if (hasUndeclaredCx(t, allow)) out.add("Slot/Value", "identifier", at);
       }
       break;
     case "externalidentifier":
@@ -836,16 +1009,17 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
       }
       break;
     case "streetaddressline":
-      if (streetUndeclared(el.text, allow)) out.add("streetAddressLine", "address", at);
+      if (texts.some((t) => streetUndeclared(t, allow)))
+        out.add("streetAddressLine", "address", at);
       break;
     case "city":
-      if (cityUndeclared(el.text, allow)) out.add("city", "address", at);
+      if (texts.some((t) => cityUndeclared(t, allow))) out.add("city", "address", at);
       break;
     case "postalcode":
-      if (zipUndeclared(el.text, allow)) out.add("postalCode", "address", at);
+      if (texts.some((t) => zipUndeclared(t, allow))) out.add("postalCode", "address", at);
       break;
     case "telecom":
-      if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+      if (dialedValues(el).some((v) => hasRealPhone(v, allow))) {
         out.add("telecom@value", "phone", at);
       }
       break;
@@ -858,7 +1032,7 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
     }
   }
   if (ctx.patientTelecom && el.local === "value") {
-    if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+    if (dialedValues(el).some((v) => hasRealPhone(v, allow))) {
       out.add("patientTelecom/value@value", "phone", at);
     }
   }
@@ -878,13 +1052,12 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
 
 /** The context an element gives its own checks and its descendants. */
 function contextOf(el: Element, parent: Context): Context {
-  let { slot, patientIds, birth, patientTelecom } = parent;
-  if (el.local === "slot") slot = asciiLower((attrValues(el, "name")[0] ?? "").trim());
+  let { patientIds, birth, patientTelecom } = parent;
   if (V3_PATIENT_ID_CONTAINERS.has(el.local)) patientIds = true;
   if (el.local === "birthtime") birth = "birthTime@value";
   if (el.local === "livingsubjectbirthtime") birth = "livingSubjectBirthTime/value@value";
   if (el.local === "patienttelecom") patientTelecom = true;
-  return { slot, patientIds, birth, patientTelecom };
+  return { patientIds, birth, patientTelecom };
 }
 
 /** The IHE field detectors, as one plug-in of the shared engine. */
@@ -894,7 +1067,7 @@ const IHE_DETECTOR: PhiDetector = {
   detect({ text, allow }) {
     const root = readXml(text);
     const out = new Findings(lineIndex(text));
-    const none: Context = { slot: null, patientIds: false, birth: null, patientTelecom: false };
+    const none: Context = { patientIds: false, birth: null, patientTelecom: false };
     // Depth first, with an explicit stack: a deeply nested file must not overflow the call stack.
     const work: [Element, Context][] = root.children.map((c) => [c, none]);
     work.reverse();
