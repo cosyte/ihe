@@ -1,12 +1,10 @@
 /**
- * Unit tests for scripts/phi-scan.ts: the STARTER PHI commit-gate.
+ * Unit tests for scripts/phi-scan.ts: the PHI commit-gate.
  *
- * These exercise the SHARED MACHINERY and the cross-cutting SSN/email FLOOR that
- * ships with the template. They deliberately do NOT test structured, field-level
- * PHI detection. That is format-specific and is the author's obligation to add
- * (see the STARTER banner in scripts/phi-scan.ts). When you add structured
- * detectors, add positive tests here proving they CATCH real-looking names /
- * DOBs / ids for this standard: a weak scanner is worse than none.
+ * These exercise the shared machinery, the cross-cutting SSN/email floor, and
+ * the IHE field detectors: for each place a detector reads, a positive proving
+ * it catches an undeclared value, and negatives proving a value the allow-list
+ * declares synthetic passes. A weak scanner is worse than none.
  *
  * The scanner is invoked via spawnSync (array args, no shell) so the full CLI
  * path (argv parse, exit code, stderr) is exercised. Violator/clean files are
@@ -152,4 +150,520 @@ describe("phi-scan starter: the override-log gate", () => {
     expect(r.stderr).not.toMatch(/run with --allow-fixture/);
     expect(r.stderr).toMatch(/REFUSED/);
   });
+});
+
+// ---------------------------------------------------------------------------
+// The IHE field detectors. Every positive value below is invented and is NOT
+// declared in scripts/phi-allow-list.txt, so the scan must report it; every
+// negative uses a value that file declares synthetic. This file is excluded
+// from the sweep by literal path for exactly that reason.
+// ---------------------------------------------------------------------------
+
+const RIM_NS = 'xmlns:rim="urn:oasis:names:tc:ebxml-regrep:xsd:rim:3.0"';
+
+/** An ebRIM slot holding one value per argument. */
+function slot(name: string, ...values: string[]): string {
+  const body = values.map((v) => `<rim:Value>${v}</rim:Value>`).join("");
+  return `<rim:Slot name="${name}"><rim:ValueList>${body}</rim:ValueList></rim:Slot>`;
+}
+
+/** A document entry whose third line is `line3`, so a hit on it names line 3. */
+function documentEntry(line3: string): string {
+  return [
+    `<rim:RegistryObjectList ${RIM_NS}>`,
+    `<rim:ExtrinsicObject id="Document01" mimeType="text/xml">`,
+    line3,
+    `</rim:ExtrinsicObject>`,
+    `</rim:RegistryObjectList>`,
+    "",
+  ].join("\n");
+}
+
+/** An HL7 v3 message whose third line is `line3`. */
+function v3Message(line3: string): string {
+  return [
+    `<PRPA_IN201305UV02 xmlns="urn:hl7-org:v3" ITSVersion="XML_1.0">`,
+    `<id root="1.3.6.1.4.1.21367.2017.2.6.1"/>`,
+    line3,
+    `</PRPA_IN201305UV02>`,
+    "",
+  ].join("\n");
+}
+
+/** Scan `content` as an XML file and expect one rule at one place, with no value in the report. */
+function expectHit(
+  name: string,
+  content: string,
+  place: string,
+  rule: RegExp,
+  absent: readonly string[],
+): void {
+  const r = scan(name, content);
+  expect(r.code, `stderr: ${r.stderr}`).toBe(1);
+  expect(r.stderr).toContain(`segment=${place} line 3 (`);
+  expect(r.stderr).toMatch(rule);
+  expect(r.stderr).toMatch(/detector ihe/);
+  for (const value of absent) expect(r.stderr).not.toContain(value);
+}
+
+/** Scan `content` and expect a clean run. */
+function expectClean(name: string, content: string): void {
+  const r = scan(name, content);
+  expect(r.code, `stderr: ${r.stderr}`).toBe(0);
+  expect(r.stdout).toMatch(/OK: no hits/);
+}
+
+const NAME_RULE = /person name not declared synthetic/;
+const DOB_RULE = /date of birth not declared synthetic/;
+const ID_RULE = /identifier not declared synthetic/;
+const SSN_RULE = /Social Security number not declared synthetic/;
+const ADDRESS_RULE = /address not declared synthetic/;
+const PHONE_RULE = /phone number outside the fictional block/;
+
+describe("phi-scan ihe: the sourcePatientInfo slot's PID-style values", () => {
+  it("catches a patient name in PID-5", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", "PID-5|Brixley^Ondine^^^"));
+    expectHit("spi-name.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley", "Ondine"]);
+  });
+
+  it("catches a mother's maiden name in PID-6", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", "PID-6|Quellmore"));
+    expectHit("spi-maiden.xml", xml, "sourcePatientInfo/PID-6", NAME_RULE, ["Quellmore"]);
+  });
+
+  it("catches a birth date in PID-7", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", "PID-7|19720315"));
+    expectHit("spi-dob.xml", xml, "sourcePatientInfo/PID-7", DOB_RULE, ["19720315"]);
+  });
+
+  it("catches a patient id with its assigning authority in PID-3", () => {
+    const xml = documentEntry(
+      slot("sourcePatientInfo", "PID-3|PAT48213^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO"),
+    );
+    expectHit("spi-id.xml", xml, "sourcePatientInfo/PID-3", ID_RULE, ["PAT48213"]);
+  });
+
+  it("catches a bare nine-digit SSN in PID-19", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", "PID-19|482039175"));
+    expectHit("spi-ssn.xml", xml, "sourcePatientInfo/PID-19", SSN_RULE, ["482039175"]);
+  });
+
+  it("catches a street address in PID-11", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", "PID-11|42 Larkspur Lane^^^^^USA"));
+    expectHit("spi-street.xml", xml, "sourcePatientInfo/PID-11", ADDRESS_RULE, ["Larkspur"]);
+  });
+
+  it("catches a city and a postal code in PID-11", () => {
+    const city = documentEntry(slot("sourcePatientInfo", "PID-11|^^Quillfield^ZZ"));
+    expectHit("spi-city.xml", city, "sourcePatientInfo/PID-11", ADDRESS_RULE, ["Quillfield"]);
+    const zip = documentEntry(slot("sourcePatientInfo", "PID-11|^^^ZZ^99999"));
+    expectHit("spi-zip.xml", zip, "sourcePatientInfo/PID-11", ADDRESS_RULE, ["99999"]);
+  });
+
+  it("catches a phone number outside the fictional block in PID-13 and PID-14", () => {
+    const home = documentEntry(slot("sourcePatientInfo", "PID-13|^PRN^PH^^1^312^5550200"));
+    expectHit("spi-home.xml", home, "sourcePatientInfo/PID-13", PHONE_RULE, ["5550200"]);
+    const work = documentEntry(slot("sourcePatientInfo", "PID-14|(312)555-0200"));
+    expectHit("spi-work.xml", work, "sourcePatientInfo/PID-14", PHONE_RULE, ["555-0200"]);
+  });
+
+  it("reads a name spelled wholly in character references", () => {
+    // Undecoded, these hold no letters at all, so only a decoded read finds the name.
+    const encoded = [..."Brixley"].map((c, i) =>
+      i % 2 === 0 ? `&#${String(c.charCodeAt(0))};` : `&#x${c.charCodeAt(0).toString(16)};`,
+    );
+    const xml = documentEntry(slot("sourcePatientInfo", `PID-5|${encoded.join("")}`));
+    expectHit("spi-entity.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("passes every field whose value the allow-list declares synthetic", () => {
+    const xml = documentEntry(
+      slot(
+        "sourcePatientInfo",
+        "PID-3|SYNTHPAT0001^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO",
+        "PID-5|Synthetic^Avery^^^",
+        "PID-7|19800101",
+        "PID-8|F",
+        "PID-11|1 Synthetic Way^^Synthville^ZZ^00000^USA",
+        "PID-13|^PRN^PH^^1^312^5550100",
+        "PID-14|(312)555-0199",
+      ),
+    );
+    expectClean("spi-clean.xml", xml);
+  });
+});
+
+describe("phi-scan ihe: patient ids in other ebRIM slots and external identifiers", () => {
+  it("catches a patient id with its assigning authority in a query slot", () => {
+    const xml = documentEntry(
+      slot("$XDSDocumentEntryPatientId", "'PAT48213^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO'"),
+    );
+    expectHit("slot-id.xml", xml, "Slot/Value", ID_RULE, ["PAT48213"]);
+  });
+
+  it("catches a patient id in the sourcePatientId slot", () => {
+    const xml = documentEntry(
+      slot("sourcePatientId", "PAT48213^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO"),
+    );
+    expectHit("slot-source-id.xml", xml, "Slot/Value", ID_RULE, ["PAT48213"]);
+  });
+
+  it("catches a patient id in an ExternalIdentifier value", () => {
+    const xml = documentEntry(
+      `<rim:ExternalIdentifier id="ei01" registryObject="Document01" ` +
+        `identificationScheme="urn:uuid:58a6f841-87b3-4a3e-92fd-a8ffeff98427" ` +
+        `value="PAT48213^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO"/>`,
+    );
+    expectHit("ext-id.xml", xml, "ExternalIdentifier@value", ID_RULE, ["PAT48213"]);
+  });
+
+  it("passes a declared id, and a slot value that is not an id with an authority", () => {
+    const xml = documentEntry(
+      slot(
+        "$XDSDocumentEntryPatientId",
+        "'SYNTHPAT0001^^^&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO'",
+      ) +
+        slot("$XDSDocumentEntryStatus", "('urn:oasis:names:tc:ebxml-regrep:StatusType:Approved')") +
+        slot("creationTime", "20240101120000") +
+        slot("languageCode", "en-US"),
+    );
+    expectClean("slot-clean.xml", xml);
+  });
+});
+
+describe("phi-scan ihe: HL7 v3 patient elements (PIX, PDQ and XCPD)", () => {
+  it("catches given and family names", () => {
+    const given = v3Message("<name><given>Ondine</given></name>");
+    expectHit("v3-given.xml", given, "name/given", NAME_RULE, ["Ondine"]);
+    const family = v3Message("<name><family>Brixley</family></name>");
+    expectHit("v3-family.xml", family, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads a name inside a CDATA section", () => {
+    const xml = v3Message("<name><family><![CDATA[Brixley]]></family></name>");
+    expectHit("v3-cdata.xml", xml, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
+  it("catches a name in a PDQ livingSubjectName query parameter", () => {
+    const xml = v3Message(
+      "<livingSubjectName><value><family>Brixley</family></value></livingSubjectName>",
+    );
+    expectHit("v3-query-name.xml", xml, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
+  it("catches a birthTime and a livingSubjectBirthTime value", () => {
+    const born = v3Message('<birthTime value="19720315"/>');
+    expectHit("v3-birth.xml", born, "birthTime@value", DOB_RULE, ["19720315"]);
+    const query = v3Message(
+      '<livingSubjectBirthTime><value value="19720315"/></livingSubjectBirthTime>',
+    );
+    expectHit("v3-query-birth.xml", query, "livingSubjectBirthTime/value@value", DOB_RULE, [
+      "19720315",
+    ]);
+  });
+
+  it("catches a patient id and a livingSubjectId value with their assigning authority", () => {
+    const patient = v3Message(
+      '<patient><id root="1.3.6.1.4.1.21367.13.20.1000" extension="PAT48213"/></patient>',
+    );
+    expectHit("v3-patient-id.xml", patient, "id@extension", ID_RULE, ["PAT48213"]);
+    const query = v3Message(
+      '<livingSubjectId><value root="1.3.6.1.4.1.21367.13.20.1000" extension="PAT48213"/></livingSubjectId>',
+    );
+    expectHit("v3-query-id.xml", query, "value@extension", ID_RULE, ["PAT48213"]);
+  });
+
+  it("catches an SSN under the SSN root in asOtherIDs", () => {
+    const xml = v3Message(
+      '<patientPerson><asOtherIDs><id root="2.16.840.1.113883.4.1" extension="482039175"/></asOtherIDs></patientPerson>',
+    );
+    expectHit("v3-ssn.xml", xml, "id@extension", SSN_RULE, ["482039175"]);
+  });
+
+  it("catches a street, a city and a postal code", () => {
+    const street = v3Message(
+      "<addr><streetAddressLine>42 Larkspur Lane</streetAddressLine></addr>",
+    );
+    expectHit("v3-street.xml", street, "streetAddressLine", ADDRESS_RULE, ["Larkspur"]);
+    const city = v3Message("<addr><city>Quillfield</city></addr>");
+    expectHit("v3-city.xml", city, "city", ADDRESS_RULE, ["Quillfield"]);
+    const zip = v3Message("<addr><postalCode>99999</postalCode></addr>");
+    expectHit("v3-zip.xml", zip, "postalCode", ADDRESS_RULE, ["99999"]);
+  });
+
+  it("catches a telecom and a patientTelecom phone outside the fictional block", () => {
+    const tel = v3Message('<telecom value="tel:+1-312-555-0200" use="HP"/>');
+    expectHit("v3-tel.xml", tel, "telecom@value", PHONE_RULE, ["555-0200"]);
+    const query = v3Message(
+      '<patientTelecom><value value="tel:+1-312-555-0200"/></patientTelecom>',
+    );
+    expectHit("v3-query-tel.xml", query, "patientTelecom/value@value", PHONE_RULE, ["555-0200"]);
+  });
+
+  it("reads a message embedded in a TypeScript string literal", () => {
+    const r = scan(
+      "embedded.ts",
+      'export const m = "<patient><name><family>Brixley</family></name></patient>";\n',
+    );
+    expect(r.code, `stderr: ${r.stderr}`).toBe(1);
+    expect(r.stderr).toMatch(/segment=name\/family line 1/);
+    expect(r.stderr).not.toContain("Brixley");
+  });
+
+  it("passes a patient whose every value the allow-list declares synthetic", () => {
+    const xml = v3Message(
+      [
+        '<patient><id root="1.3.6.1.4.1.21367.13.20.1000" extension="SYNTHPAT0001"/>',
+        "<patientPerson><name><given>Avery</given><family>Synthetic</family></name>",
+        '<telecom value="tel:+1-312-555-0100"/><administrativeGenderCode code="F"/>',
+        '<birthTime value="19800101"/>',
+        "<addr><streetAddressLine>1 Synthetic Way</streetAddressLine><city>Synthville</city>",
+        "<postalCode>00000</postalCode></addr></patientPerson></patient>",
+      ].join(""),
+    );
+    expectClean("v3-clean.xml", xml);
+  });
+});
+
+const AUTH = "&amp;1.3.6.1.4.1.21367.13.20.1000&amp;ISO";
+
+/** A `sourcePatientInfo` slot holding one PID value, on line 3 of a document entry. */
+function spi(value: string): string {
+  return documentEntry(slot("sourcePatientInfo", value));
+}
+
+describe("phi-scan ihe: XML a value can hide in", () => {
+  it("reads a value split by a comment", () => {
+    expectHit("c1.xml", spi("PID-5|Brix<!-- -->ley"), "sourcePatientInfo/PID-5", NAME_RULE, []);
+    const given = v3Message("<name><given><!-- x -->Ondine</given></name>");
+    expectHit("c2.xml", given, "name/given", NAME_RULE, ["Ondine"]);
+  });
+
+  it("reads a value with a comment in front of it", () => {
+    const street = v3Message(
+      "<addr><streetAddressLine><!-- x -->42 Larkspur Lane</streetAddressLine></addr>",
+    );
+    expectHit("c4.xml", street, "streetAddressLine", ADDRESS_RULE, ["Larkspur"]);
+    const zip = v3Message("<addr><postalCode><!-- x -->99999</postalCode></addr>");
+    expectHit("c5.xml", zip, "postalCode", ADDRESS_RULE, ["99999"]);
+  });
+
+  it("reads an element inside a comment or a CDATA section", () => {
+    const comment = v3Message("<name><!-- <family>Brixley</family> --></name>");
+    expectHit("c6.xml", comment, "name/family", NAME_RULE, ["Brixley"]);
+    const cdata = v3Message("<text><![CDATA[<family>Brixley</family>]]></text>");
+    expectHit("c7.xml", cdata, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads a CDATA section that holds a `<`", () => {
+    const xml = spi("<![CDATA[PID-5|Brixley^Ondine <x>]]>");
+    expectHit("c3.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
+  it("reads past a `>` inside an earlier quoted attribute", () => {
+    const tel = v3Message('<telecom use="x>y" value="tel:+1-212-867-5309"/>');
+    expectHit("a1.xml", tel, "telecom@value", PHONE_RULE, ["867-5309"]);
+    const ext = documentEntry(`<rim:ExternalIdentifier id="a>b" value="PAT48213^^^${AUTH}"/>`);
+    expectHit("a2.xml", ext, "ExternalIdentifier@value", ID_RULE, ["PAT48213"]);
+  });
+
+  it("checks every value attribute, a prefixed one never replacing the real one", () => {
+    const xml = v3Message('<telecom value="tel:+1-212-867-5309" x:value="tel:555-0150"/>');
+    expectHit("a3.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("decodes a reference that was encoded twice", () => {
+    const xml = v3Message("<name><family>&amp;#66;&amp;#114;&amp;#105;&amp;#120;</family></name>");
+    expectHit("e1.xml", xml, "name/family", NAME_RULE, []);
+  });
+
+  it("reads an element under any namespace prefix, and in any letter case", () => {
+    expectHit("p1.xml", v3Message("<ñs:family>Brixley</ñs:family>"), "name/family", NAME_RULE, []);
+    expectHit("p2.xml", v3Message("<Family>Brixley</Family>"), "name/family", NAME_RULE, []);
+  });
+
+  it("reads mixed content", () => {
+    const name = v3Message("<name>Brixley<given>Avery</given></name>");
+    expectHit("m1.xml", name, "name", NAME_RULE, ["Brixley"]);
+    const family = v3Message("<name><family>Brix<suffix/>ley</family></name>");
+    expectHit("m2.xml", family, "name/family", NAME_RULE, []);
+  });
+
+  it("matches the slot name whatever its case and surrounding space", () => {
+    const upper = documentEntry(slot("SourcePatientInfo", "PID-5|Brixley"));
+    expectHit("s1.xml", upper, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const spaced = documentEntry(slot(" sourcePatientInfo", "PID-5 |Brixley"));
+    expectHit("s2.xml", spaced, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+});
+
+describe("phi-scan ihe: HL7 v2 values in sourcePatientInfo", () => {
+  it("reads text between backslashes that is not an escape", () => {
+    expectHit("h1.xml", spi("PID-5|\\Brixley\\^\\Ondine\\"), "sourcePatientInfo/PID-5", NAME_RULE, [
+      "Brixley",
+    ]);
+    const v3 = v3Message("<name><family>\\Brixley\\</family></name>");
+    expectHit("h2.xml", v3, "name/family", NAME_RULE, ["Brixley"]);
+  });
+
+  it("decodes a hexadecimal escape", () => {
+    expectHit("h3.xml", spi("PID-5|\\X427269786C6579\\"), "sourcePatientInfo/PID-5", NAME_RULE, [
+      "427269786C6579",
+    ]);
+  });
+
+  it("decodes a formatting escape rather than reading its letters as a name", () => {
+    expectClean("h4.xml", spi("PID-5|Synthetic\\.br\\Avery"));
+  });
+
+  it("reads every repetition", () => {
+    const ids = spi(`PID-3|SYNTHPAT0001^^^${AUTH}~PAT48213^^^${AUTH}`);
+    expectHit("r1.xml", ids, "sourcePatientInfo/PID-3", ID_RULE, ["PAT48213"]);
+    expectHit("r2.xml", spi("PID-7|19800101~19720315"), "sourcePatientInfo/PID-7", DOB_RULE, [
+      "19720315",
+    ]);
+  });
+
+  it("reads the given name, not only the family name", () => {
+    expectHit("n1.xml", spi("PID-5|Synthetic^Ondine"), "sourcePatientInfo/PID-5", NAME_RULE, [
+      "Ondine",
+    ]);
+  });
+
+  it("passes an honorific or suffix beside declared names", () => {
+    expectClean("n2.xml", spi("PID-5|Synthetic^Avery^Jr"));
+    expectClean(
+      "n3.xml",
+      v3Message("<name><given>Avery Dr</given><family>Synthetic MD</family></name>"),
+    );
+  });
+
+  it("reads a two-letter name that is not an honorific", () => {
+    expectHit("n4.xml", spi("PID-5|Do^Ng"), "sourcePatientInfo/PID-5", NAME_RULE, []);
+  });
+
+  it("compares names with ASCII-only case folding", () => {
+    // U+017F upper-cases to S outside ASCII, so a full fold would match the declared SYNTHETIC.
+    expectHit(
+      "n5.xml",
+      v3Message("<name><family>ſynthetic</family></name>"),
+      "name/family",
+      NAME_RULE,
+      [],
+    );
+  });
+
+  it("passes an id declared as the whole value with its authority", () => {
+    expectClean("w1.xml", spi(`PID-3|SYNTHCX0002^^^${AUTH}`));
+    expectClean("w2.xml", documentEntry(slot("sourcePatientId", `SYNTHCX0002^^^${AUTH}`)));
+  });
+
+  it("reads the SSN from the first component of PID-19", () => {
+    expectHit("q1.xml", spi(`PID-19|482039175^^^${AUTH}`), "sourcePatientInfo/PID-19", SSN_RULE, [
+      "482039175",
+    ]);
+  });
+
+  it("reports any value of nine or more digits under the SSN root", () => {
+    const xml = v3Message(
+      '<patient><id root="2.16.840.1.113883.4.1" extension="4820391751"/></patient>',
+    );
+    expectHit("q2.xml", xml, "id@extension", SSN_RULE, ["4820391751"]);
+  });
+
+  it("reads a birth date written month first", () => {
+    expectHit("d1.xml", spi("PID-7|03/15/1972"), "sourcePatientInfo/PID-7", DOB_RULE, ["1972"]);
+    expectHit("d2.xml", v3Message('<birthTime value="03/15/1972"/>'), "birthTime@value", DOB_RULE, [
+      "1972",
+    ]);
+    expectClean("d3.xml", spi("PID-7|01/01/1980"));
+  });
+
+  it("reads a birth time given as an interval", () => {
+    const xml = v3Message('<birthTime><low value="19720315"/></birthTime>');
+    expectHit("d4.xml", xml, "birthTime@value", DOB_RULE, ["19720315"]);
+  });
+
+  it("reads a house number with a letter, and the second street line", () => {
+    const v3 = v3Message("<addr><streetAddressLine>42B Larkspur Lane</streetAddressLine></addr>");
+    expectHit("t1.xml", v3, "streetAddressLine", ADDRESS_RULE, ["Larkspur"]);
+    expectHit(
+      "t2.xml",
+      spi("PID-11|1 Synthetic Way^42 Larkspur Lane"),
+      "sourcePatientInfo/PID-11",
+      ADDRESS_RULE,
+      ["Larkspur"],
+    );
+  });
+});
+
+describe("phi-scan ihe: phone numbers", () => {
+  it("checks every run of seven or more digits, not only the last", () => {
+    const tail = v3Message('<telecom value="tel:+1-212-867-5309;postd=555-0150"/>');
+    expectHit("f1.xml", tail, "telecom@value", PHONE_RULE, ["867-5309"]);
+    const two = spi("PID-13|(212)867-5309 5550150");
+    expectHit("f2.xml", two, "sourcePatientInfo/PID-13", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads every XTN component, even when the first holds a digit", () => {
+    const xml = spi("PID-13|1^PRN^PH^^1^212^8675309");
+    expectHit("f3.xml", xml, "sourcePatientInfo/PID-13", PHONE_RULE, ["8675309"]);
+  });
+
+  it("reads a fax number", () => {
+    const xml = v3Message('<telecom value="fax:+1-212-867-5309"/>');
+    expectHit("f4.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("passes a fictional number with a short extension", () => {
+    expectClean("f5.xml", v3Message('<telecom value="tel:+1-312-555-0100;ext=12"/>'));
+    expectClean("f6.xml", spi("PID-13|(312)555-0100 x12"));
+  });
+});
+
+describe("phi-scan ihe: time is linear in the input", () => {
+  const MB = 1024 * 1024;
+
+  /** Milliseconds to scan `content`, less the time to scan an empty file. */
+  function scanCost(name: string, content: string): { ms: number; code: number } {
+    const t0 = performance.now();
+    scan(`${name}-base.xml`, "<root/>\n");
+    const base = performance.now() - t0;
+    const t1 = performance.now();
+    const r = scan(`${name}.xml`, content);
+    return { ms: performance.now() - t1 - base, code: r.code };
+  }
+
+  const inputs: Record<string, () => string> = {
+    "a long run of letters in a slot value": () =>
+      documentEntry(slot("sourcePatientId", "a".repeat(MB))),
+    "a long id in a slot value": () =>
+      documentEntry(slot("sourcePatientId", `${"A^".repeat(MB / 2)}`)),
+    "a long carets run": () => documentEntry(slot("sourcePatientId", "^".repeat(MB))),
+    "a long attribute name": () => `<telecom ${"a".repeat(MB)}="1"/>\n`,
+    "a long attribute name with no value": () => `<telecom ${"a".repeat(MB)} />\n`,
+    // Digits joined by spaces: one phone-number run 1 MB long. (Digits joined by `-` or `.` are
+    // left out: the shared engine's own floor takes seconds on those, which this file cannot fix.)
+    "a long attribute value": () => `<telecom value="${"1 ".repeat(MB / 2)}"/>\n`,
+    "unclosed slot tags": () => '<rim:Slot name="x">'.repeat(MB / 19),
+    "unclosed given tags": () => "<given>".repeat(MB / 7),
+    "given tags never ended": () => "<given \n".repeat(MB / 8),
+    "unclosed quotes": () => '<a b="'.repeat(MB / 6),
+    "unclosed comments": () => "<!--".repeat(MB / 4),
+    "unclosed CDATA": () => "<![CDATA[".repeat(MB / 9),
+    "unclosed comments, then one closer": () => `${"<!--".repeat(MB / 4)}-->`,
+    "comments inside CDATA, then closers": () => `<![CDATA[${"<!--".repeat(MB / 4)}]]>-->`,
+    "deep nesting": () => "<patient>".repeat(MB / 18) + "</patient>".repeat(MB / 18),
+    "close tags with nothing open": () => "<a>" + "</b>".repeat(MB / 4),
+    backslashes: () => spi(`PID-5|${"\\".repeat(MB)}`),
+    references: () => `<family>${"&amp;".repeat(MB / 5)}</family>`,
+  };
+
+  for (const [label, build] of Object.entries(inputs)) {
+    it(`scans 1 MB of ${label} in well under a second`, { timeout: 60_000 }, () => {
+      const { ms, code } = scanCost(label.replace(/\W+/g, "-"), build());
+      expect(code).toBeLessThan(2);
+      expect(ms).toBeLessThan(1000);
+    });
+  }
 });

@@ -21,52 +21,85 @@
  * pull request in `cosyte/config` and a version bump here.
  *
  * WHAT STAYS LOCAL is what genuinely differs: THE FIVE PER-REPO AXES below, and
- * the STANDARD-SPECIFIC FIELD DETECTION in `detect` at the bottom of this file.
+ * the STANDARD-SPECIFIC FIELD DETECTION in `IHE_DETECTOR` at the bottom of this
+ * file.
  * ===========================================================================
  *
  * ===========================================================================
- * ██  STARTER: READ BEFORE YOU RELY ON THIS  ████████████████████████████████
- * ===========================================================================
+ * WHAT THE IHE FIELD DETECTORS READ, AND WHAT THEY DO NOT.
  *
- *   As shipped, this scanner detects EXACTLY TWO cross-cutting PHI shapes that
- *   apply to ANY format, both of them from the shared floor:
+ *   On top of the floor (a dashed Social Security number shape and an email at
+ *   an undeclared domain, over every file), one plug-in, `IHE_DETECTOR`, reads
+ *   the places IHE ITI messages carry a patient's details, in every file the
+ *   scan reads:
  *
- *       (1) a dashed Social Security Number
- *       (2) an email at a domain the allow-list does not declare
+ *     sourcePatientInfo/PID-n   a value of the XDS `sourcePatientInfo` slot,
+ *                               read as the HL7 v2 PID field it names: names in
+ *                               PID-5, PID-6 and PID-9, the birth date in PID-7,
+ *                               ids in PID-2, PID-3, PID-4, PID-18 and PID-20,
+ *                               the SSN in PID-19, the address in PID-11, and
+ *                               phone numbers in PID-13 and PID-14
+ *     Slot/Value                any other ebRIM slot value holding an id with
+ *                               an assigning authority or a type code
+ *                               (`id^^^&oid&ISO`, `id^^^^MR`), the shape of
+ *                               `sourcePatientId` and of the patient id
+ *                               parameters of a stored query
+ *     ExternalIdentifier@value  the same id shape in an ebRIM external
+ *                               identifier (the XDS `patientId`)
+ *     name/given, name/family,  HL7 v3 person-name parts (PIX, PDQ and XCPD),
+ *     name                      query parameters included
+ *     birthTime@value,          an HL7 v3 birth time (an interval's bounds
+ *     livingSubjectBirthTime/   included), and the PDQ birth time query
+ *                               parameter
+ *     value@value
+ *     id@extension,             an HL7 v3 id with an extension inside
+ *     value@extension           `patient`, `patientPerson`, `livingSubjectId`
+ *                               or `patientIdentifier`: the root is its
+ *                               assigning authority, and the SSN root raises
+ *                               the SSN rule
+ *     streetAddressLine, city,  HL7 v3 address parts, query parameters included
+ *     postalCode
+ *     telecom@value,            an HL7 v3 phone or fax number, and the PDQ
+ *     patientTelecom/value@value telecom query parameter
  *
- *   That is a FLOOR, not a gate. It does NOT understand IHE cross-community exchange. It will NOT
- *   catch a patient name, a date of birth, an MRN / member id, an address, or a
- *   phone number sitting in a structured IHE cross-community exchange field: the PHI that a real
- *   IHE cross-community exchange message actually carries.
+ *   HOW IT READS. Each file is read once, left to right, as lenient XML: an
+ *   element matches by its local name under any prefix and in any letter case,
+ *   every attribute of a name is checked (a prefixed one never replaces
+ *   another), and a quoted attribute value may hold `>`. Comment and CDATA
+ *   markers are dropped and what they held is read, so a comment cannot split
+ *   a value out of sight and a commented-out element is still read. Character
+ *   references are decoded, twice-encoded ones included, and in a
+ *   `sourcePatientInfo` value the HL7 v2 escapes are decoded (`\Xhh..\` to its
+ *   text), while other text between backslashes is kept. Every step is linear
+ *   in the length of the file, so no input can stall the scan.
  *
- *   ⚠  A scanner that silently ships SSN/email-only detection is a FALSE-
- *      CONFIDENCE RISK: it reports green on fixtures stuffed with real names and
- *      DOBs. Before you trust `pnpm phi-scan` as a safety gate for IHE cross-community exchange,
- *      YOU MUST add structured, field-level detection for THIS standard's PHI
- *      in the clearly-fenced TODO section in `detect` below.
+ *   Each value is compared with `scripts/phi-allow-list.txt` (`NAME`, `DOB`,
+ *   `ID`, `ADDR`, `CITY`, `ZIP`), with ASCII-only case folding. A birth date
+ *   is read year first or month or day first. Every run of seven or more
+ *   digits in a phone value is checked, and passes only as one number whose
+ *   last seven digits are in the fictional block 555-0100 to 555-0199
+ *   (`PHONE` declares one). A finding is a declared place and a rule from the
+ *   engine's set, and the engine prints its own sentence for the rule, so no
+ *   finding can carry the text it matched.
  *
- *   Worked examples of structured, format-aware detection live in the sibling
- *   parsers: read one before you start:
- *       ../hl7/scripts/phi-scan.ts     (segment -> field -> component aware)
- *       ../x12/scripts/phi-scan.ts     (ISA-delimited NM1 / DMG / PER aware)
- *       ../dicom/scripts/phi-scan.ts   (binary tag-aware)
- *       ../ccda/scripts/phi-scan.ts    (XML element aware)
- *       ../ncpdp/scripts/phi-scan.ts   (fixed-field aware)
+ *   IT DOES NOT CATCH: a provider's name in `authorPerson`,
+ *   `legalAuthenticator` or `intendedRecipient`; a street with no leading
+ *   house number; a date written with a month name; a phone number written
+ *   in runs of fewer than seven digits joined by other characters; a patient
+ *   id with no assigning authority or type code outside PID-2,
+ *   PID-3, PID-4, PID-18 and PID-20; an HL7 v3 id outside the four elements
+ *   named above; free text in a document's content or in a `Description` or
+ *   `Name` localized string; and any value in a message the XML matching
+ *   cannot read, such as one split across string concatenation in source.
+ *   A green `pnpm phi-scan` means none of these shapes was found, not that a
+ *   file holds no patient data.
  *
- *   The mechanism for declaring genuinely-synthetic identifiers is the
- *   allow-list (`scripts/phi-allow-list.txt`): a positive declaration that a
- *   fixture's identifiers are fake. Byte-strict formats cannot carry an inline
- *   `# synthetic: true` header, so the allow-list is the proven substitute. A
- *   whole-file bypass (`--allow-fixture <path>`) still exists and still needs a
- *   logged entry in `phi-scan-overrides.md`, but it is RECORDED AND REFUSED
- *   rather than honored: it cannot reach exit 0 in any mode.
- *
- *   🛑 A DETECTOR YOU ADD BELOW THAT DOES NOT CONSULT `allow` HAS NO REMEDY AT
- *   ALL, because the bypass is closed. A sibling shipped a phone detector and a
- *   dashed-SSN branch that consulted nothing, and its own reviewer caught the
- *   footer claiming the allow-list was the only remedy: it was not a remedy for
- *   those two at all. Check every PHI-bearing field against `allow` as you add
- *   it, or a developer meeting your detector has nowhere to go.
+ *   The mechanism for declaring genuinely synthetic values is the allow-list
+ *   (`scripts/phi-allow-list.txt`). A whole-file bypass (`--allow-fixture
+ *   <path>`) still exists and still needs a logged entry in
+ *   `phi-scan-overrides.md`, but it is RECORDED AND REFUSED rather than
+ *   honored: it cannot reach exit 0 in any mode. So every detector here
+ *   consults the allow-list, or a hit would have no remedy at all.
  * ===========================================================================
  *
  * ===========================================================================
@@ -93,7 +126,13 @@
  * ===========================================================================
  */
 
-import { exemptsMarkdown, runPhiScan, type DetectContext } from "@cosyte/script-utils/phi-scan";
+import {
+  runPhiScan,
+  type AllowList,
+  type PhiDetector,
+  type PhiFinding,
+  type PhiRule,
+} from "@cosyte/script-utils/phi-scan";
 
 // ===========================================================================
 // ██  THE FIVE PER-REPO AXES  ███████████████████████████████████████████████
@@ -128,13 +167,11 @@ const EXIT_CODES = { clean: 0, hits: 1, refuse: 2 } as const;
  * scope is everything, and the engine prunes gitignored directories during
  * descent and skips `.git` by name so that costs nothing on a fresh tree.
  *
- * BE EXACT ABOUT WHAT "EVERYTHING" READS, BECAUSE IT IS NOT EVERY TRACKED FILE.
- * Measured on the same fresh scaffold AFTER the widening: 23 of the 35 tracked
- * files are read by the sweep. The other twelve are the ELEVEN `.md` files the
- * shared read exemption drops on both sweeping routes, and the ONE entry in
- * `EXCLUDED_PATHS` below. The `.md` boundary is the engine's own default and
- * moving it is a decision taken there; it is named here so this constant is not
- * read as a claim that nothing is left out.
+ * BE EXACT ABOUT WHAT "EVERYTHING" READS. The engine's default read filter
+ * reads every file, Markdown included, so the sweep reads every tracked file
+ * except the ONE entry in `EXCLUDED_PATHS` below. Markdown used to be dropped by
+ * that default on both sweeping routes; the boundary is the engine's, and it is
+ * named here so this constant is not read as a claim that nothing is left out.
  *
  * 🛑 NARROWING THIS IS A SCOPE DECISION AND IT IS THE AXIS MOST LIKELY TO BE
  * WRONG. If you narrow it, measure what the narrowing STOPS reading rather than
@@ -175,85 +212,704 @@ const EXCLUDED_PATHS: ReadonlySet<string> = new Set<string>([
  * AXIS 3: the READ half of scope for `--staged`, i.e. which regular blobs a
  * COMMIT is blocked on.
  *
- * IT MIRRORS THE SWEEP'S READ FILTER, WHICH IS A CHANGE FROM THIS TEMPLATE'S
- * EARLIER SHAPE AND HAS ITS OWN ARGUMENT. It used to be
- * `test/fixtures/ | src/**.ts`, which on a fresh scaffold covers ONE file, so a
- * developer could commit a tracked test carrying a dashed SSN and the hook
- * passed it green. Widening `--staged` is normally a hook decision taken
- * separately from the sweep, and a sibling has declined it three times for that
- * reason: it changes what a commit is blocked on. Here there is no established
- * commit flow to change, because the repo is being created, so the two routes
- * are given one boundary from the start.
+ * IT MIRRORS THE SWEEP'S READ FILTER: every file, Markdown included. It used to
+ * be `test/fixtures/ | src/**.ts`, which on a fresh scaffold covers ONE file, so
+ * a developer could commit a tracked test carrying a dashed SSN and the hook
+ * passed it green. It then dropped Markdown, as the engine's sweep did; the
+ * engine's sweep now reads Markdown, so the commit route reads it too and the
+ * two routes keep one boundary.
  *
- * 🛑 THIS KEY DECIDES WHAT THE `--staged` ROUTE REFUSES, NOT ONLY WHAT IT READS.
- * The engine's staged non-regular and unmerged refusals key on THIS predicate,
- * because what a commit is blocked on is a hook decision each repo takes for
- * itself. So a staged symbolic link whose name this filter drops is NOT refused
- * on the pre-commit route, and IS refused by `all` mode twice over: the walk
- * classifies it under a scan root, and the index route refuses the tracked
- * mode-120000 record wherever it sits. Widen this filter if you want the
- * pre-commit route to refuse it too. The `all`-mode refusals still key on the
- * ROOT half of scope and on the index, never on a read filter: a link's name is
- * no evidence about what is on the other side of it.
+ * WHAT IT DOES NOT DECIDE: whether a staged symbolic link or gitlink is refused.
+ * The engine refuses every staged entry that is not a regular blob, wherever it
+ * sits, as `all` mode does, because a link's name is no evidence about what is
+ * on the other side of it.
  */
-function isStagedReadable(relPath: string): boolean {
-  return exemptsMarkdown(relPath);
+function isStagedReadable(_relPath: string): boolean {
+  return true;
+}
+
+// ===========================================================================
+// ██  THE IHE FIELD DETECTORS  ██████████████████████████████████████████████
+// ===========================================================================
+//
+// What each place reads, and what this does not catch, is in the header block
+// at the top of this file.
+// ===========================================================================
+
+/** The HL7 v3 OID of a United States Social Security number. */
+const SSN_ROOT_OID = "2.16.840.1.113883.4.1";
+
+/** Honorific, degree and suffix words in a name, which identify nobody. */
+const NAME_NOISE_TOKENS: ReadonlySet<string> = new Set([
+  "MD",
+  "DO",
+  "DR",
+  "MR",
+  "MRS",
+  "MS",
+  "MISS",
+  "JR",
+  "SR",
+  "II",
+  "III",
+  "IV",
+  "RN",
+  "NP",
+  "PA",
+  "PHD",
+  "DDS",
+  "DMD",
+  "ESQ",
+  "PROF",
+  "FNP",
+  "APRN",
+]);
+
+/** The PID fields of a `sourcePatientInfo` value, by what each one carries. */
+const PID_NAME_FIELDS: readonly number[] = [5, 6, 9];
+const PID_DOB_FIELDS: readonly number[] = [7];
+const PID_ID_FIELDS: readonly number[] = [2, 3, 4, 18, 20];
+const PID_SSN_FIELDS: readonly number[] = [19];
+const PID_ADDRESS_FIELDS: readonly number[] = [11];
+const PID_PHONE_FIELDS: readonly number[] = [13, 14];
+
+const PID_FIELDS: readonly number[] = [
+  ...PID_NAME_FIELDS,
+  ...PID_DOB_FIELDS,
+  ...PID_ID_FIELDS,
+  ...PID_SSN_FIELDS,
+  ...PID_ADDRESS_FIELDS,
+  ...PID_PHONE_FIELDS,
+].sort((x, y) => x - y);
+
+/** Every place the plug-in may name, declared to the engine before any file is read. */
+const PLACES: readonly string[] = [
+  ...PID_FIELDS.map((n) => `sourcePatientInfo/PID-${String(n)}`),
+  "Slot/Value",
+  "ExternalIdentifier@value",
+  "name/given",
+  "name/family",
+  "name",
+  "birthTime@value",
+  "livingSubjectBirthTime/value@value",
+  "id@extension",
+  "value@extension",
+  "streetAddressLine",
+  "city",
+  "postalCode",
+  "telecom@value",
+  "patientTelecom/value@value",
+];
+
+/** The HL7 v3 elements whose `id` or `value` descendants carry a patient's identifier. */
+const V3_PATIENT_ID_CONTAINERS: ReadonlySet<string> = new Set([
+  "patient",
+  "patientperson",
+  "livingsubjectid",
+  "patientidentifier",
+]);
+
+// ---------------------------------------------------------------------------
+// Text helpers. Every one is a single left-to-right pass, so the time a file
+// costs grows in proportion to its length whatever it holds.
+// ---------------------------------------------------------------------------
+
+/** Upper-case ASCII letters only, as the allow-list is written: `ſ` must not become `S`. */
+function asciiUpper(s: string): string {
+  return s.replace(/[a-z]+/g, (m) => m.toUpperCase());
+}
+
+/** Lower-case ASCII letters only. */
+function asciiLower(s: string): string {
+  return s.replace(/[A-Z]+/g, (m) => m.toLowerCase());
+}
+
+function safeFromCodePoint(cp: number): string {
+  if (!Number.isFinite(cp) || cp < 0 || cp > 0x10ffff) return "";
+  try {
+    return String.fromCodePoint(cp);
+  } catch {
+    return "";
+  }
+}
+
+const REFERENCE = /&(?:#[xX]([0-9a-fA-F]{1,8})|#(\d{1,8})|(lt|gt|amp|quot|apos));/g;
+const NAMED: Readonly<Record<string, string>> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
+/**
+ * Decode character references and the five predefined entities, in one pass, and again while the
+ * text still changes (three passes at most), so a reference encoded twice (`&amp;#66;`) is read as
+ * the letter it spells.
+ */
+function decodeXml(s: string): string {
+  let out = s;
+  for (let pass = 0; pass < 3 && out.includes("&"); pass += 1) {
+    const next = out.replace(REFERENCE, (_m, hex?: string, dec?: string, named?: string) => {
+      if (hex !== undefined) return safeFromCodePoint(parseInt(hex, 16));
+      if (dec !== undefined) return safeFromCodePoint(parseInt(dec, 10));
+      return NAMED[named ?? ""] ?? "";
+    });
+    if (next === out) break;
+    out = next;
+  }
+  return out;
+}
+
+/** The bytes a `\Xhh..\` escape spells, read as UTF-8. */
+function decodeHex(hex: string): string {
+  const bytes = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < bytes.length; i += 1) bytes[i] = parseInt(hex.slice(2 * i, 2 * i + 2), 16);
+  return new TextDecoder().decode(bytes);
 }
 
 /**
- * THE STANDARD-SPECIFIC FIELD DETECTION: the half the shared engine deliberately
- * does not own, because it differs per healthcare standard.
- *
- * The engine has already run the cross-cutting floor (SSN + email shapes) over
- * `ctx.text` and reported any hits against the correct locus. Everything below
- * is yours.
- *
- * @param ctx The target's text and bytes, the parsed allow-list, and `hit`.
+ * Decode the HL7 v2 escapes in one component: `\F\ \S\ \T\ \R\ \E\` to the delimiter each names,
+ * `\Xhh..\` to the text its bytes spell, a formatting command (`\.br\`, `\H\`, `\N\`) and a
+ * character set switch (`\Cxxyy\`, `\Mxxyyzz\`) to a space. Any other text between two
+ * backslashes is not an escape, and is kept.
  */
-function detect(ctx: DetectContext): void {
-  // ── TODO: add IHE cross-community exchange-specific structured field-level PHI detection here ──
-  //
-  //   The floor ONLY catches SSN/email shapes. Before you rely on this scanner
-  //   as a real safety gate you MUST add structured, field-level detection for
-  //   IHE cross-community exchange's PHI (at minimum: person NAMES, DATE OF BIRTH, MRN / MEMBER ID,
-  //   ADDRESS, and PHONE) parsing `ctx.text` according to the IHE cross-community exchange wire
-  //   format and checking each PHI-bearing field against the allow-list
-  //   (`ctx.allow.names` / `.dobs` / `.ids`), raising a hit for anything not
-  //   positively declared synthetic.
-  //
-  //   Parse the format properly (delimiters / segments / elements / tags): do
-  //   NOT bolt on a blind text regex for names. Coded values (`CBC^Complete
-  //   Blood Count`, `Boston^MA`) produce false confidence. See the sibling
-  //   parsers named in the STARTER banner for worked, spec-aware examples:
-  //
-  //     const d = detectIHE cross-community exchangeDelimiters(ctx.text);       // if applicable
-  //     for (const record of splitIHE cross-community exchange(ctx.text, d)) {
-  //       // check name / dob / id / address / phone fields against ctx.allow
-  //       // ctx.hit({ segment: "<field>", reason: "<why>" });
-  //     }
-  //
-  //   🛑 A HIT IS A POSITION AND A RULE, NEVER THE VALUE. `segment` is where in
-  //   the record it sits and `reason` is why it was raised; the engine reports
-  //   both beside the path and prints no token, because stderr is a CI log. The
-  //   `value` field is still accepted so an existing detector compiles, and it
-  //   is dropped rather than stored. Do not route around that with a value
-  //   interpolated into `segment` or `reason`.
-  //
-  //   🛑 CHECK `ctx.allow` IN EVERY DETECTOR YOU ADD. The `--allow-fixture`
-  //   bypass cannot reach a clean run, so a detector that consults nothing
-  //   leaves a developer with a hit they cannot answer and a gate they will
-  //   route around.
-  //
-  //   Until this section is implemented, treat a green `pnpm phi-scan` as
-  //   "no SSN/email shapes found", NOT as "no PHI".
-  //
-  //   Raise hits through `ctx.hit`, which fills in the locus. Never build a
-  //   path yourself: the index union scans bytes that may not be the ones on
-  //   disk, and a hit naming an undecorated path a developer then opens and
-  //   finds clean is its own defect.
-  // ───────────────────────────────────────────────────────────────────────────
-  void ctx;
+function decodeV2(s: string): string {
+  if (!s.includes("\\")) return s;
+  return s.replace(/\\([^\\]*)\\/g, (_m, body: string) => {
+    switch (body) {
+      case "F":
+        return "|";
+      case "S":
+        return "^";
+      case "T":
+        return "&";
+      case "R":
+        return "~";
+      case "E":
+        return "\\";
+      case "H":
+      case "N":
+        return " ";
+      default:
+        break;
+    }
+    if (/^X(?:[0-9A-Fa-f]{2})+$/.test(body)) return decodeHex(body.slice(1));
+    if (/^\.[a-z]{2}[+-]?\d*$/i.test(body)) return " ";
+    if (/^(?:C[0-9A-Fa-f]{4}|M[0-9A-Fa-f]{6})$/.test(body)) return " ";
+    return body;
+  });
 }
+
+/** The one-based line of each offset, counting CR LF, CR and LF each as one line end. */
+function lineIndex(text: string): (offset: number) => number {
+  const starts: number[] = [0];
+  for (const m of text.matchAll(/\r\n|\r|\n/g)) starts.push(m.index + m[0].length);
+  return (offset) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((starts[mid] ?? 0) <= offset) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo + 1;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// A tolerant XML reading, in one pass.
+// ---------------------------------------------------------------------------
+
+/** An attribute: its local name, ASCII lower-cased, and its decoded value. */
+interface Attr {
+  readonly local: string;
+  readonly value: string;
+}
+
+/** An element: its local name, ASCII lower-cased, its attributes, and its own text. */
+interface Element {
+  readonly local: string;
+  readonly attrs: readonly Attr[];
+  readonly offset: number;
+  text: string;
+  readonly children: Element[];
+}
+
+/** The local name of a qualified name, after any prefix, ASCII lower-cased. */
+function localName(qname: string): string {
+  return asciiLower(qname.slice(qname.lastIndexOf(":") + 1));
+}
+
+/** True for a character that ends a name in a tag. */
+function endsName(c: string): boolean {
+  return /[\s/>=<"']/.test(c);
+}
+
+/** A start or end tag read at `<`, or null when the text there is not one. */
+interface Tag {
+  readonly close: boolean;
+  readonly selfClosing: boolean;
+  readonly local: string;
+  readonly attrs: Attr[];
+  /** The offset just past the tag's `>`. */
+  readonly end: number;
+}
+
+/**
+ * Read the tag that starts at `src[at] === "<"`. A quoted attribute value may hold `>`. A tag never
+ * runs past the next `<`: an XML tag cannot hold one, so meeting it means this was not a tag, and
+ * the scan of a failed tag stops where the next attempt starts, which keeps the whole reading
+ * linear.
+ */
+function readTag(src: string, at: number, n: number): Tag | null {
+  let j = at + 1;
+  const close = src[j] === "/";
+  if (close) j += 1;
+  const nameStart = j;
+  while (j < n && !endsName(src[j] ?? "")) j += 1;
+  if (j === nameStart) return null;
+  const local = localName(src.slice(nameStart, j));
+  const attrs: Attr[] = [];
+  for (;;) {
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    if (j >= n) return null;
+    const c = src[j];
+    if (c === "<") return null;
+    if (c === ">") return { close, selfClosing: false, local, attrs, end: j + 1 };
+    if (c === "/" && src[j + 1] === ">") {
+      return { close, selfClosing: true, local, attrs, end: j + 2 };
+    }
+    const attrStart = j;
+    while (j < n && !endsName(src[j] ?? "")) j += 1;
+    if (j === attrStart) {
+      // A stray `/`, `=` or quote with no name before it: step over it.
+      j += 1;
+      continue;
+    }
+    const attrLocal = localName(src.slice(attrStart, j));
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    if (src[j] !== "=") continue;
+    j += 1;
+    while (j < n && /\s/.test(src[j] ?? "")) j += 1;
+    const q = src[j];
+    let value: string;
+    if (q === '"' || q === "'") {
+      const valueStart = j + 1;
+      j = valueStart;
+      while (j < n && src[j] !== q && src[j] !== "<") j += 1;
+      if (j >= n || src[j] === "<") return null;
+      value = src.slice(valueStart, j);
+      j += 1;
+    } else {
+      const valueStart = j;
+      while (j < n && !endsName(src[j] ?? "")) j += 1;
+      value = src.slice(valueStart, j);
+    }
+    attrs.push({ local: attrLocal, value: decodeXml(value) });
+  }
+}
+
+/**
+ * Read `src[from..to)` leniently, in one pass, into `root`. Text goes to the open element's own
+ * text; a `<` that does not start a tag is text. An end tag with no open element of its name is
+ * ignored, and one with an open element closes everything opened after it.
+ *
+ * A comment is not text, so a comment cannot split a value (`Brix<!-- -->ley` reads as one name)
+ * or sit in front of one; what it holds is still read for elements, so a commented-out patient is
+ * still scanned. A CDATA section is text, read as written, and is read for elements as well, so a
+ * message carried inside one is scanned. An opening marker with no closing marker after it is
+ * stepped over. Neither section can hold its own closing marker, so the nesting is shallow and the
+ * whole reading stays linear in the length of the file.
+ */
+/**
+ * `src.indexOf(marker, q)` for queries made at rising positions, each part of `src` searched once:
+ * a later query below the last answer reuses it. Without it, many opening markers with no closing
+ * one would each search to the end of the file.
+ */
+function nextFinder(src: string, marker: string): (q: number) => number {
+  let lastQuery = -1;
+  let lastAnswer = -1;
+  return (q) => {
+    if (lastQuery !== -1 && q >= lastQuery && (lastAnswer === -1 || lastAnswer >= q)) {
+      return lastAnswer;
+    }
+    lastQuery = q;
+    lastAnswer = src.indexOf(marker, q);
+    return lastAnswer;
+  };
+}
+
+/** The closing-marker finders one document's reading shares. */
+interface Closers {
+  readonly comment: (q: number) => number;
+  readonly cdata: (q: number) => number;
+}
+
+function readInto(src: string, from: number, to: number, root: Element, closers: Closers): void {
+  const stack: Element[] = [root];
+  const openCount = new Map<string, number>();
+  const top = (): Element => stack[stack.length - 1] ?? root;
+  /** The element children land in, its own text discarded: for markup inside a comment or CDATA. */
+  const detached = (): Element => ({
+    local: "",
+    attrs: [],
+    offset: 0,
+    text: "",
+    children: top().children,
+  });
+  let i = from;
+  while (i < to) {
+    const found = src.indexOf("<", i);
+    const lt = found === -1 || found >= to ? -1 : found;
+    const textEnd = lt === -1 ? to : lt;
+    if (textEnd > i) top().text += decodeXml(src.slice(i, textEnd));
+    if (lt === -1) break;
+    if (src.startsWith("<!--", lt)) {
+      const close = closers.comment(lt + 4);
+      if (close === -1 || close + 3 > to) {
+        i = lt + 4;
+        continue;
+      }
+      readInto(src, lt + 4, close, detached(), closers);
+      i = close + 3;
+      continue;
+    }
+    if (src.startsWith("<![CDATA[", lt)) {
+      const close = closers.cdata(lt + 9);
+      if (close === -1 || close + 3 > to) {
+        i = lt + 9;
+        continue;
+      }
+      top().text += src.slice(lt + 9, close);
+      readInto(src, lt + 9, close, detached(), closers);
+      i = close + 3;
+      continue;
+    }
+    const tag = readTag(src, lt, to);
+    if (tag === null) {
+      top().text += "<";
+      i = lt + 1;
+      continue;
+    }
+    i = tag.end;
+    if (tag.close) {
+      if ((openCount.get(tag.local) ?? 0) === 0) continue;
+      for (;;) {
+        const popped = stack.pop();
+        if (popped === undefined) break;
+        openCount.set(popped.local, (openCount.get(popped.local) ?? 1) - 1);
+        if (popped.local === tag.local) break;
+      }
+      continue;
+    }
+    const el: Element = { local: tag.local, attrs: tag.attrs, offset: lt, text: "", children: [] };
+    top().children.push(el);
+    if (!tag.selfClosing) {
+      stack.push(el);
+      openCount.set(tag.local, (openCount.get(tag.local) ?? 0) + 1);
+    }
+  }
+}
+
+/** Read a whole document leniently. See `readInto`. */
+function readXml(src: string): Element {
+  const root: Element = { local: "", attrs: [], offset: 0, text: "", children: [] };
+  readInto(src, 0, src.length, root, {
+    comment: nextFinder(src, "-->"),
+    cdata: nextFinder(src, "]]>"),
+  });
+  return root;
+}
+
+/** Every value of an attribute with this local name, prefixed or not: none replaces another. */
+function attrValues(el: Element, local: string): string[] {
+  return el.attrs.filter((a) => a.local === local).map((a) => a.value);
+}
+
+// ---------------------------------------------------------------------------
+// The value checks, each against the allow-list.
+// ---------------------------------------------------------------------------
+
+/** Name tokens: a single Latin letter is an initial and dropped; a single CJK character is kept. */
+function nameTokens(value: string): string[] {
+  const out: string[] = [];
+  for (const raw of value.split(/[^\p{L}]+/u)) {
+    if (raw.length === 0) continue;
+    const isCjk = /[぀-ヿ㐀-鿿가-힯]/u.test(raw);
+    if (raw.length < 2 && !isCjk) continue;
+    if (NAME_NOISE_TOKENS.has(asciiUpper(raw))) continue;
+    out.push(raw);
+  }
+  return out;
+}
+
+/** True when some name token is not declared by a `NAME` line. */
+function hasUndeclaredName(value: string, allow: AllowList): boolean {
+  return nameTokens(value).some((tok) => !allow.names.has(asciiUpper(tok)));
+}
+
+/** A valid `YYYYMMDD` from its parts, or null. */
+function ymd(y: string, m: number, d: number): string | null {
+  if (m < 1 || m > 12 || d < 1 || d > 31) return null;
+  return `${y}${String(m).padStart(2, "0")}${String(d).padStart(2, "0")}`;
+}
+
+/**
+ * A birth date as `YYYYMMDD`, `YYYYMM` or `YYYY`, or null for a value that is not a date. A date
+ * written day or month first (`03/15/1972`, `15.03.1972`) is read too: month first when that is a
+ * valid date, else day first.
+ */
+function normalizeDob(value: string): string | null {
+  const v = value.trim();
+  const dm = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/.exec(v);
+  if (dm !== null) {
+    const a = Number(dm[1]);
+    const b = Number(dm[2]);
+    const y = dm[3] ?? "";
+    return ymd(y, a, b) ?? ymd(y, b, a);
+  }
+  const digits = v.replace(/\D/g, "");
+  if (digits.length >= 8)
+    return ymd(digits.slice(0, 4), Number(digits.slice(4, 6)), Number(digits.slice(6, 8)));
+  if (/^\d{6}$/.test(digits)) {
+    const month = Number(digits.slice(4, 6));
+    if (month < 1 || month > 12) return null;
+    return digits;
+  }
+  if (/^\d{4}$/.test(digits)) return digits;
+  return null;
+}
+
+/** True when a value is a birth date no `DOB` line declares, normalized or as written. */
+function isUndeclaredDob(value: string, allow: AllowList): boolean {
+  const dob = normalizeDob(value);
+  return dob !== null && !allow.dobs.has(dob) && !allow.dobs.has(value.trim());
+}
+
+/** True when an id is declared by an `ID` line, alone or as the whole value it sits in. */
+function isDeclaredId(id: string, whole: string, allow: AllowList): boolean {
+  return allow.ids.has(asciiUpper(id.trim())) || allow.ids.has(asciiUpper(whole.trim()));
+}
+
+/** True when a value holds nine or more digits and no `ID` line declares it. */
+function isUndeclaredSsn(value: string, allow: AllowList): boolean {
+  const digits = value.replace(/\D/g, "");
+  return digits.length >= 9 && !allow.ids.has(digits) && !isDeclaredId(value, value, allow);
+}
+
+/** A run of digits a phone number can be written as: digits joined by spaces, dots, dashes, parentheses, `/` or `+`. */
+const DIGIT_RUN = /\d(?:[\d\s()./+-]*\d)?/g;
+
+/**
+ * True when a value holds a phone number outside the fictional block 555-0100 to 555-0199. Every
+ * run of seven or more digits is checked: one passes only when it is one number (at most eleven
+ * digits) whose last seven are in the block, or a `PHONE` line declares it. A run of fewer than
+ * seven digits, such as an extension, is not a phone number.
+ */
+function hasRealPhone(value: string, allow: AllowList): boolean {
+  for (const m of value.matchAll(DIGIT_RUN)) {
+    const digits = m[0].replace(/\D/g, "");
+    if (digits.length < 7) continue;
+    if (digits.length <= 11 && /^55501\d\d$/.test(digits.slice(-7))) continue;
+    if (allow.phones.has(digits)) continue;
+    return true;
+  }
+  return false;
+}
+
+/** True when a street, a city or a postal code is not declared by `ADDR`, `CITY` or `ZIP`. */
+function streetUndeclared(street: string, allow: AllowList): boolean {
+  const s = street.trim();
+  return /^\d+[\p{L}\d/-]*\s+\p{L}/u.test(s) && !allow.addresses.has(asciiLower(s));
+}
+function cityUndeclared(city: string, allow: AllowList): boolean {
+  return nameTokens(city).some((tok) => !allow.cities.has(asciiUpper(tok)));
+}
+function zipUndeclared(zip: string, allow: AllowList): boolean {
+  const z = zip.trim();
+  return /^\d{5}(?:-\d{4})?$/.test(z) && !allow.zips.has(z);
+}
+
+/** Collects findings once per place, rule and line. */
+class Findings {
+  readonly list: PhiFinding[] = [];
+  private readonly seen = new Set<string>();
+  constructor(private readonly lineAt: (offset: number) => number) {}
+  add(place: string, rule: PhiRule, offset: number): void {
+    const line = this.lineAt(offset);
+    const key = `${place}\0${rule}\0${String(line)}`;
+    if (this.seen.has(key)) return;
+    this.seen.add(key);
+    this.list.push({ place, rule, line });
+  }
+}
+
+/**
+ * True when a value holds an HL7 v2 CX id with an assigning authority or an identifier type code
+ * (`id^^^&oid&ISO`, `id^^^^MR`) that no `ID` line declares. The value is cut at white space,
+ * quotes, parentheses, commas and `~`, so a stored query's quoted list yields each id alone.
+ */
+function hasUndeclaredCx(value: string, allow: AllowList): boolean {
+  for (const piece of value.split(/[\s'"(),~]+/)) {
+    const comps = piece.split("^");
+    if (comps.length < 4) continue;
+    const id = (comps[0] ?? "").trim();
+    const scoped = (comps[3] ?? "").trim().length > 0 || (comps[4] ?? "").trim().length > 0;
+    if (id.length > 0 && scoped && !isDeclaredId(id, piece, allow)) return true;
+  }
+  return false;
+}
+
+/** One `sourcePatientInfo` value: `PID-<n>|<field>`. */
+function checkPidValue(value: string, at: number, allow: AllowList, out: Findings): void {
+  const m = /^\s*PID-(\d+)\s*\|([\s\S]*)$/i.exec(value);
+  if (m === null) return;
+  const n = Number(m[1]);
+  const field = m[2] ?? "";
+  const place = `sourcePatientInfo/PID-${String(n)}`;
+  for (const rep of field.split("~")) {
+    const comps = rep.split("^").map(decodeV2);
+    const first = comps[0] ?? "";
+    if (PID_NAME_FIELDS.includes(n)) {
+      if (comps.slice(0, 3).some((c) => hasUndeclaredName(c, allow))) out.add(place, "name", at);
+    } else if (PID_DOB_FIELDS.includes(n)) {
+      if (isUndeclaredDob(first, allow)) out.add(place, "birth-date", at);
+    } else if (PID_ID_FIELDS.includes(n)) {
+      if (first.trim().length > 0 && !isDeclaredId(first, rep, allow)) {
+        out.add(place, "identifier", at);
+      }
+    } else if (PID_SSN_FIELDS.includes(n)) {
+      if (isUndeclaredSsn(first, allow)) out.add(place, "ssn", at);
+    } else if (PID_ADDRESS_FIELDS.includes(n)) {
+      if (
+        streetUndeclared(first, allow) ||
+        streetUndeclared(comps[1] ?? "", allow) ||
+        cityUndeclared(comps[2] ?? "", allow) ||
+        zipUndeclared(comps[4] ?? "", allow)
+      ) {
+        out.add(place, "address", at);
+      }
+    } else if (PID_PHONE_FIELDS.includes(n) && hasRealPhone(comps.join(" ^ "), allow)) {
+      out.add(place, "phone", at);
+    }
+  }
+}
+
+/** What an element's ancestors make of it. */
+interface Context {
+  /** The slot this element sits in, its name trimmed and ASCII lower-cased, or null. */
+  readonly slot: string | null;
+  /** Inside one of `V3_PATIENT_ID_CONTAINERS`. */
+  readonly patientIds: boolean;
+  /** The birth-time place this element's `value` attributes report, or null. */
+  readonly birth: string | null;
+  /** Inside a PDQ `patientTelecom` parameter. */
+  readonly patientTelecom: boolean;
+}
+
+/** True when a telecom value is a web or mail address rather than something dialed. */
+function isNotDialed(value: string): boolean {
+  return /^\s*(?:mailto|https?|ftp):/i.test(value);
+}
+
+/** The checks one element raises, given what its ancestors make of it. */
+function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings): void {
+  const at = el.offset;
+  switch (el.local) {
+    case "given":
+    case "family":
+      if (hasUndeclaredName(el.text, allow)) out.add(`name/${el.local}`, "name", at);
+      break;
+    case "name":
+      if (hasUndeclaredName(el.text, allow)) out.add("name", "name", at);
+      break;
+    case "value":
+      if (el.text.trim().length > 0) {
+        if (ctx.slot === "sourcepatientinfo") checkPidValue(el.text, at, allow, out);
+        else if (hasUndeclaredCx(el.text, allow)) out.add("Slot/Value", "identifier", at);
+      }
+      break;
+    case "externalidentifier":
+      if (attrValues(el, "value").some((v) => hasUndeclaredCx(v, allow))) {
+        out.add("ExternalIdentifier@value", "identifier", at);
+      }
+      break;
+    case "streetaddressline":
+      if (streetUndeclared(el.text, allow)) out.add("streetAddressLine", "address", at);
+      break;
+    case "city":
+      if (cityUndeclared(el.text, allow)) out.add("city", "address", at);
+      break;
+    case "postalcode":
+      if (zipUndeclared(el.text, allow)) out.add("postalCode", "address", at);
+      break;
+    case "telecom":
+      if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+        out.add("telecom@value", "phone", at);
+      }
+      break;
+    default:
+      break;
+  }
+  if (ctx.birth !== null) {
+    if (attrValues(el, "value").some((v) => isUndeclaredDob(v, allow))) {
+      out.add(ctx.birth, "birth-date", at);
+    }
+  }
+  if (ctx.patientTelecom && el.local === "value") {
+    if (attrValues(el, "value").some((v) => !isNotDialed(v) && hasRealPhone(v, allow))) {
+      out.add("patientTelecom/value@value", "phone", at);
+    }
+  }
+  if (ctx.patientIds && (el.local === "id" || el.local === "value")) {
+    const ssnRoot = attrValues(el, "root").some((r) => r.trim() === SSN_ROOT_OID);
+    for (const ext of attrValues(el, "extension")) {
+      if (ext.trim().length === 0) continue;
+      const place = `${el.local}@extension`;
+      if (ssnRoot && ext.replace(/\D/g, "").length >= 9) {
+        if (isUndeclaredSsn(ext, allow)) out.add(place, "ssn", at);
+      } else if (!isDeclaredId(ext, ext, allow)) {
+        out.add(place, "identifier", at);
+      }
+    }
+  }
+}
+
+/** The context an element gives its own checks and its descendants. */
+function contextOf(el: Element, parent: Context): Context {
+  let { slot, patientIds, birth, patientTelecom } = parent;
+  if (el.local === "slot") slot = asciiLower((attrValues(el, "name")[0] ?? "").trim());
+  if (V3_PATIENT_ID_CONTAINERS.has(el.local)) patientIds = true;
+  if (el.local === "birthtime") birth = "birthTime@value";
+  if (el.local === "livingsubjectbirthtime") birth = "livingSubjectBirthTime/value@value";
+  if (el.local === "patienttelecom") patientTelecom = true;
+  return { slot, patientIds, birth, patientTelecom };
+}
+
+/** The IHE field detectors, as one plug-in of the shared engine. */
+const IHE_DETECTOR: PhiDetector = {
+  name: "ihe",
+  places: PLACES,
+  detect({ text, allow }) {
+    const root = readXml(text);
+    const out = new Findings(lineIndex(text));
+    const none: Context = { slot: null, patientIds: false, birth: null, patientTelecom: false };
+    // Depth first, with an explicit stack: a deeply nested file must not overflow the call stack.
+    const work: [Element, Context][] = root.children.map((c) => [c, none]);
+    work.reverse();
+    for (let next = work.pop(); next !== undefined; next = work.pop()) {
+      const [el, parent] = next;
+      const ctx = contextOf(el, parent);
+      checkElement(el, ctx, allow, out);
+      for (let k = el.children.length - 1; k >= 0; k -= 1) {
+        const child = el.children[k];
+        if (child !== undefined) work.push([child, ctx]);
+      }
+    }
+    return out.list;
+  },
+};
 
 process.exit(
   runPhiScan({
@@ -261,10 +917,10 @@ process.exit(
     scanRoots: SCAN_ROOTS,
     excludedPaths: EXCLUDED_PATHS,
     isStagedReadable,
-    detect,
-    // `isWalkReadable` is deliberately NOT set: the engine's default is the
-    // shared Markdown exemption, so if that boundary ever moves it moves for
-    // every repo at once through a version bump. Override it here only with a
-    // measured reason written down beside the override.
+    detectors: [IHE_DETECTOR],
+    // `isWalkReadable` is deliberately NOT set: the engine's default reads
+    // every file, Markdown included, so if that boundary ever moves it moves
+    // for every repo at once through a version bump. Override it here only
+    // with a measured reason written down beside the override.
   }),
 );

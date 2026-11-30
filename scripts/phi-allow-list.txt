@@ -9,18 +9,22 @@
 #
 # Format: `<TAG> <value>` per line. `#` comments and blank lines are ignored.
 #   NAME <token>          synthetic person-name word, matched case-insensitively
-#   DOB <value>           synthetic date of birth (normalize as your detector does)
+#   DOB <value>           synthetic date of birth, as YYYYMMDD
 #   ID <value>            synthetic id matching an SSN / MRN / member-id shape
 #   EMAILDOMAIN <domain>  reserved / test email domain that is allowed to appear
+#   ADDR <street>         synthetic street line, matched case-insensitively
+#   CITY <token>          synthetic city word, matched case-insensitively
+#   ZIP <code>            synthetic postal code, as written
+#   PHONE <number>        synthetic phone number inside 555-0100 to 555-0199
 #
-# NOTE: the STARTER scanner's floor consumes EMAILDOMAIN and ID (its two shapes
-# are an email and a dashed SSN, and the SSN branch checks the value both as
-# written and with its separators removed, so ONE `ID` entry covers both
-# renderings). NAME / DOB entries are loaded and ready for the structured,
-# field-level detectors you MUST add to scripts/phi-scan.ts before relying on
-# this as a real PHI gate: see the STARTER banner in that file.
+# The floor consumes EMAILDOMAIN and ID (its two shapes are an email and a
+# dashed SSN, and the SSN branch checks the value both as written and with its
+# separators removed, so ONE `ID` entry covers both renderings). The IHE field
+# detectors in scripts/phi-scan.ts consume NAME, DOB, ID, ADDR, CITY, ZIP and
+# PHONE; a phone number passes only inside the fictional block 555-0100 to
+# 555-0199.
 #
-# 🛑 EVERY DETECTOR YOU ADD MUST CONSULT THIS FILE. `--allow-fixture` is recorded
+# 🛑 EVERY DETECTOR MUST CONSULT THIS FILE. `--allow-fixture` is recorded
 # and then REFUSED, so it cannot reach a clean run: a detector that checks
 # nothing here leaves a hit with no remedy at all, which is how a gate gets
 # routed around rather than answered.
@@ -42,12 +46,24 @@ EMAILDOMAIN example.test
 # manifest is otherwise worth scanning.
 EMAILDOMAIN cosyte.com
 
-# --- Synthetic person-name tokens (example, extend for your fixtures) ---
-# NAME DOE
-# NAME JOHN
+# --- Synthetic person-name tokens ---
+# Read by the IHE name detectors (the sourcePatientInfo slot's PID-5, PID-6 and
+# PID-9, and HL7 v3 `given`, `family` and `name`), one word per line.
+NAME AVERY
+NAME SYNTHETIC
 
-# --- Synthetic dates of birth (example, normalize to your detector's format) ---
-# DOB 19800115
+# --- Synthetic dates of birth, as YYYYMMDD ---
+DOB 19800101
 
-# --- Synthetic ids: SSN / MRN / member-id shapes (example) ---
-# ID MRN12345
+# --- Synthetic ids: patient ids, SSN, MRN and member-id shapes ---
+ID SYNTHPAT0001
+# A whole id with its assigning authority, declared as one value.
+ID SYNTHCX0002^^^&1.3.6.1.4.1.21367.13.20.1000&ISO
+
+# --- Synthetic address parts: street (ADDR, lowercased), city, postal code ---
+ADDR 1 synthetic way
+CITY SYNTHVILLE
+ZIP 00000
+
+# --- Synthetic phone numbers, all inside the fictional block 555-0100 to 555-0199 ---
+PHONE 555-0100
