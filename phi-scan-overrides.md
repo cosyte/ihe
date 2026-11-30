@@ -25,12 +25,11 @@ creates an audit trail.
 > 0 over an unopened corpus, is in the docblock of `scripts/phi-scan.ts` under
 > THE COMPLETENESS RULE.
 
-> **This is the STARTER template.** `scripts/phi-scan.ts` ships with the shared
-> machinery and a cross-cutting SSN/email floor ONLY. Before you rely on
-> `pnpm phi-scan` as a real PHI gate for this standard, add structured,
-> field-level detection (names, DOB, MRN / member id, address, phone) in the
-> fenced TODO section of `scripts/phi-scan.ts`: see the sibling parsers
-> (`hl7` / `dicom` / `x12` / `ccda` / `ncpdp`) for worked examples.
+> **What the scan covers.** Beside the shared SSN and email floor,
+> `scripts/phi-scan.ts` carries IHE field detectors: names, birth dates, patient
+> ids, addresses and phone numbers in the XDS `sourcePatientInfo` slot, in ebRIM
+> slot values and external identifiers, and in HL7 v3 patient elements. Its
+> header block lists every place it reads and what it still does not catch.
 
 ## Format
 
