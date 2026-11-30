@@ -50,12 +50,29 @@ interface RunResult {
   stderr: string;
 }
 
-function runScanner(args: string[]): RunResult {
+/**
+ * How long one scan may run before it is killed and the test fails. `spawnSync` blocks the event
+ * loop, so the test runner's own timeout cannot fire while it waits: without this limit a scan
+ * that slowed down would hold CI until the job's limit, rather than fail the test that found it.
+ * It is far above what a scan here costs, so only a real slowdown reaches it.
+ */
+const SCAN_TIME_LIMIT_MS = 20_000;
+
+function runScanner(args: string[], timeLimitMs = SCAN_TIME_LIMIT_MS): RunResult {
   const r = spawnSync(process.execPath, [TSX_CLI, SCANNER_PATH, ...args], {
     cwd: REPO_ROOT,
     encoding: "utf8",
     shell: false,
+    timeout: timeLimitMs,
   });
+  const timedOut = (r.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT";
+  if (timedOut) {
+    throw new Error(
+      `the scanner did not finish within its time limit of ${String(timeLimitMs)} ms`,
+    );
+  }
+  if (r.error !== undefined) throw r.error;
+  if (r.signal !== null) throw new Error(`the scanner was killed by ${r.signal}`);
   return { code: r.status ?? -1, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
 }
 
@@ -126,6 +143,14 @@ describe("phi-scan starter: paths mode reads EVERY path it was given", () => {
     expect(r.code, `stderr: ${r.stderr}`).toBe(1);
     expect(r.stderr).toMatch(/second-dirty\.txt/);
     expect(r.stderr).toMatch(/segment=\(ssn\)/);
+  });
+});
+
+describe("phi-scan starter: a scan has a time limit", () => {
+  it("throws when the scanner runs past its limit, rather than waiting on it", () => {
+    const path = join(dir, "limit.txt");
+    writeFileSync(path, "ordinary text\n");
+    expect(() => runScanner([path], 1)).toThrow(/time limit/);
   });
 });
 
