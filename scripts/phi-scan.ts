@@ -846,17 +846,24 @@ function hasUndeclaredCx(value: string, allow: AllowList): boolean {
 }
 
 /** Where a `sourcePatientInfo` field starts: `PID-<n>|`, anywhere in the value. */
-const PID_START = /PID-(\d{1,4})\s*\|/gi;
+const PID_START = /PID-(\d+)\s*\|/gi;
 
 /**
  * One `sourcePatientInfo` value: `PID-<n>|<field>`. The marker is looked for anywhere in the value,
  * not only at its start, so text in front of it (a nested CDATA marker, an escaped tag) cannot hide
- * the field. Each marker's field runs to the next marker or the end of the value.
+ * the field. The field is read two ways, and both are checked: the first marker's field runs to the
+ * end of the value, so a marker inside it (`PID-5|PID-1|...`) cannot end it early; and each later
+ * marker's field runs to the marker after it or the end, so a second field in the value is read as
+ * the field it names. Both ways read each part of the value at most twice, so the check stays
+ * linear: a later field that ran to the end would read the value once per marker.
  */
 function checkPidValue(value: string, at: number, allow: AllowList, out: Findings): void {
   const starts = [...value.matchAll(PID_START)];
-  starts.forEach((m, k) => {
-    const end = starts[k + 1]?.index ?? value.length;
+  const first = starts[0];
+  if (first === undefined) return;
+  checkPidField(Number(first[1]), value.slice(first.index + first[0].length), at, allow, out);
+  starts.slice(1).forEach((m, k) => {
+    const end = starts[k + 2]?.index ?? value.length;
     checkPidField(Number(m[1]), value.slice(m.index + m[0].length, end), at, allow, out);
   });
 }

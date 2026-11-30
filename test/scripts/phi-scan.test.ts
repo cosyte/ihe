@@ -505,6 +505,15 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("c14.xml", second, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
   });
 
+  it("reads a PID field number of any length, and a field that holds another marker", () => {
+    const zeros = spi("PID-00005|Brixley");
+    expectHit("k1.xml", zeros, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const inner = spi("PID-5|PID-1|Brixley");
+    expectHit("k2.xml", inner, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const unread = spi("PID-5|Avery PID-99|Brixley");
+    expectHit("k3.xml", unread, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
   it("reads past a `>` inside an earlier quoted attribute", () => {
     const tel = v3Message('<telecom use="x>y" value="tel:+1-212-867-5309"/>');
     expectHit("a1.xml", tel, "telecom@value", PHONE_RULE, ["867-5309"]);
