@@ -33,13 +33,16 @@
  *   the places IHE ITI messages carry a patient's details, in every file the
  *   scan reads:
  *
- *     sourcePatientInfo/PID-n   a value of the XDS `sourcePatientInfo` slot,
- *                               read as the HL7 v2 PID field it names: names in
+ *     sourcePatientInfo/PID-n   a slot value holding a `PID-<n>|` marker, the
+ *                               shape of the XDS `sourcePatientInfo` slot (in
+ *                               any slot, so a slot name the reading lost
+ *                               cannot hide it), read as the HL7 v2 PID field
+ *                               it names: names in
  *                               PID-5, PID-6 and PID-9, the birth date in PID-7,
  *                               ids in PID-2, PID-3, PID-4, PID-18 and PID-20,
  *                               the SSN in PID-19, the address in PID-11, and
  *                               phone numbers in PID-13 and PID-14
- *     Slot/Value                any other ebRIM slot value holding an id with
+ *     Slot/Value                any other slot value holding an id with
  *                               an assigning authority or a type code
  *                               (`id^^^&oid&ISO`, `id^^^^MR`), the shape of
  *                               `sourcePatientId` and of the patient id
@@ -848,6 +851,11 @@ function hasUndeclaredCx(value: string, allow: AllowList): boolean {
 /** Where a `sourcePatientInfo` field starts: `PID-<n>|`, anywhere in the value. */
 const PID_START = /PID-(\d+)\s*\|/gi;
 
+/** True when a value holds a `PID-<n>|` marker. */
+function hasPidMarker(value: string): boolean {
+  return /PID-\d+\s*\|/i.test(value);
+}
+
 /**
  * One `sourcePatientInfo` value: `PID-<n>|<field>`. The marker is looked for anywhere in the value,
  * not only at its start, so text in front of it (a nested CDATA marker, an escaped tag) cannot hide
@@ -907,8 +915,6 @@ function checkPidField(
 
 /** What an element's ancestors make of it. */
 interface Context {
-  /** The slot this element sits in, its name trimmed and ASCII lower-cased, or null. */
-  readonly slot: string | null;
   /** Inside one of `V3_PATIENT_ID_CONTAINERS`. */
   readonly patientIds: boolean;
   /** The birth-time place this element's `value` attributes report, or null. */
@@ -946,9 +952,13 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
       if (texts.some((t) => hasUndeclaredName(t, allow))) out.add("name", "name", at);
       break;
     case "value":
+      // A value with a PID marker is read as PID fields, in any slot, so a slot name the reading
+      // lost cannot switch the check off. Any other value is read for an id with an authority,
+      // in every slot, `sourcePatientInfo` included. (A PID field such as an address can have the
+      // shape of an id with an authority, so a PID value is not read that way.)
       for (const t of texts) {
         if (t.trim().length === 0) continue;
-        if (ctx.slot === "sourcepatientinfo") checkPidValue(t, at, allow, out);
+        if (hasPidMarker(t)) checkPidValue(t, at, allow, out);
         else if (hasUndeclaredCx(t, allow)) out.add("Slot/Value", "identifier", at);
       }
       break;
@@ -1001,13 +1011,12 @@ function checkElement(el: Element, ctx: Context, allow: AllowList, out: Findings
 
 /** The context an element gives its own checks and its descendants. */
 function contextOf(el: Element, parent: Context): Context {
-  let { slot, patientIds, birth, patientTelecom } = parent;
-  if (el.local === "slot") slot = asciiLower((attrValues(el, "name")[0] ?? "").trim());
+  let { patientIds, birth, patientTelecom } = parent;
   if (V3_PATIENT_ID_CONTAINERS.has(el.local)) patientIds = true;
   if (el.local === "birthtime") birth = "birthTime@value";
   if (el.local === "livingsubjectbirthtime") birth = "livingSubjectBirthTime/value@value";
   if (el.local === "patienttelecom") patientTelecom = true;
-  return { slot, patientIds, birth, patientTelecom };
+  return { patientIds, birth, patientTelecom };
 }
 
 /** The IHE field detectors, as one plug-in of the shared engine. */
@@ -1017,7 +1026,7 @@ const IHE_DETECTOR: PhiDetector = {
   detect({ text, allow }) {
     const root = readXml(text);
     const out = new Findings(lineIndex(text));
-    const none: Context = { slot: null, patientIds: false, birth: null, patientTelecom: false };
+    const none: Context = { patientIds: false, birth: null, patientTelecom: false };
     // Depth first, with an explicit stack: a deeply nested file must not overflow the call stack.
     const work: [Element, Context][] = root.children.map((c) => [c, none]);
     work.reverse();

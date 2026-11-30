@@ -560,6 +560,23 @@ describe("phi-scan ihe: markup that is not valid XML", () => {
     expectHit("x1.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
   });
 
+  it("reads an id with its authority in a slot whose name has no closing quote", () => {
+    const xml = documentEntry(
+      '<rim:Slot name="sourcePatientInfo><rim:ValueList>' +
+        `<rim:Value>ZX4471^^^${AUTH}</rim:Value></rim:ValueList></rim:Slot>`,
+    );
+    expectHit("x7.xml", xml, "Slot/Value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("reads an id with its authority in a sourcePatientInfo value with no PID marker", () => {
+    const xml = documentEntry(slot("sourcePatientInfo", `ZX4471^^^${AUTH}`));
+    expectHit("x8.xml", xml, "Slot/Value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("passes a declared id in PID-3, with the marker in front of it", () => {
+    expectClean("x9.xml", spi(`PID-3|SYNTHPAT0001^^^${AUTH}`));
+  });
+
   it("reads a value attribute swallowed by an earlier unclosed quote", () => {
     const xml = v3Message('<telecom use="x value="tel:+1-212-867-5309"/>');
     expectHit("x2.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
