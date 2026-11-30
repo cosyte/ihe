@@ -471,6 +471,15 @@ describe("phi-scan ihe: XML a value can hide in", () => {
     expectHit("c3.xml", xml, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
   });
 
+  it("reads a PID value behind other text, such as a nested CDATA marker", () => {
+    const nested = spi("<![CDATA[<![CDATA[PID-5|Brixley]]>]]>");
+    expectHit("c12.xml", nested, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+    const tagged = spi("&lt;x&gt;PID-7|19720315");
+    expectHit("c13.xml", tagged, "sourcePatientInfo/PID-7", DOB_RULE, ["19720315"]);
+    const second = spi("PID-8|F PID-5|Brixley");
+    expectHit("c14.xml", second, "sourcePatientInfo/PID-5", NAME_RULE, ["Brixley"]);
+  });
+
   it("reads past a `>` inside an earlier quoted attribute", () => {
     const tel = v3Message('<telecom use="x>y" value="tel:+1-212-867-5309"/>');
     expectHit("a1.xml", tel, "telecom@value", PHONE_RULE, ["867-5309"]);
@@ -667,6 +676,8 @@ describe("phi-scan ihe: time is linear in the input", () => {
     "deep nesting": () => "<patient>".repeat(MB / 18) + "</patient>".repeat(MB / 18),
     "close tags with nothing open": () => "<a>" + "</b>".repeat(MB / 4),
     backslashes: () => spi(`PID-5|${"\\".repeat(MB)}`),
+    "PID markers": () => spi("PID-5|".repeat(MB / 6)),
+    "space after a PID marker with no bar": () => spi(`PID-5${" ".repeat(MB)}x`),
     references: () => `<family>${"&amp;".repeat(MB / 5)}</family>`,
   };
 

@@ -790,12 +790,30 @@ function hasUndeclaredCx(value: string, allow: AllowList): boolean {
   return false;
 }
 
-/** One `sourcePatientInfo` value: `PID-<n>|<field>`. */
+/** Where a `sourcePatientInfo` field starts: `PID-<n>|`, anywhere in the value. */
+const PID_START = /PID-(\d{1,4})\s*\|/gi;
+
+/**
+ * One `sourcePatientInfo` value: `PID-<n>|<field>`. The marker is looked for anywhere in the value,
+ * not only at its start, so text in front of it (a nested CDATA marker, an escaped tag) cannot hide
+ * the field. Each marker's field runs to the next marker or the end of the value.
+ */
 function checkPidValue(value: string, at: number, allow: AllowList, out: Findings): void {
-  const m = /^\s*PID-(\d+)\s*\|([\s\S]*)$/i.exec(value);
-  if (m === null) return;
-  const n = Number(m[1]);
-  const field = m[2] ?? "";
+  const starts = [...value.matchAll(PID_START)];
+  starts.forEach((m, k) => {
+    const end = starts[k + 1]?.index ?? value.length;
+    checkPidField(Number(m[1]), value.slice(m.index + m[0].length, end), at, allow, out);
+  });
+}
+
+/** One field of a `sourcePatientInfo` value, read as the PID field `n`. */
+function checkPidField(
+  n: number,
+  field: string,
+  at: number,
+  allow: AllowList,
+  out: Findings,
+): void {
   const place = `sourcePatientInfo/PID-${String(n)}`;
   for (const rep of field.split("~")) {
     const comps = rep.split("^").map(decodeV2);
