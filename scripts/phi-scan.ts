@@ -75,8 +75,9 @@
  *   their text in place, so a value written only in a comment is read. Broken
  *   quoting is read rather than dropped (see `readTag`): a quoted value with
  *   no closing quote ends at the tag's `>`, an unquoted value runs to white
- *   space, `>`, a quote or `=`, and a phone check reads the whole tag when its
- *   quoting is broken. Character references are decoded, twice-encoded ones included,
+ *   space, `>`, a quote or `=`, and when a tag's quoting is broken each
+ *   attribute check also reads the values its text as written holds for that
+ *   name, so a value inside another attribute's quotes is read. Character references are decoded, twice-encoded ones included,
  *   and inside a CDATA section too, in a second reading beside the text as
  *   written; in a `sourcePatientInfo` value the HL7 v2 escapes are decoded
  *   (`\Xhh..\` to its text), while other text between backslashes is kept.
@@ -709,9 +710,35 @@ function readXml(src: string): Element {
   return root;
 }
 
-/** Every value of an attribute with this local name, prefixed or not: none replaces another. */
+/** The patterns that find an attribute by name in a tag's text as written, built once per name. */
+const RAW_ATTR = new Map<string, RegExp>();
+
+/**
+ * Every value written after `<local>=` in a tag's text as written, under any prefix and in any
+ * letter case: what follows the `=` up to its closing quote, `<` or `>` when it opens with a
+ * quote, else up to white space, a quote, `<` or `>`. This reads a value that sits inside another
+ * attribute's quotes, where the attribute reading never sees it.
+ */
+function rawAttrValues(raw: string, local: string): string[] {
+  let re = RAW_ATTR.get(local);
+  if (re === undefined) {
+    re = new RegExp(
+      `(?:^|[\\s"'=:<])${local}\\s*=\\s*(?:"([^"<>]*)|'([^'<>]*)|([^\\s"'<>]*))`,
+      "gi",
+    );
+    RAW_ATTR.set(local, re);
+  }
+  return [...raw.matchAll(re)].map((m) => decodeXml(m[1] ?? m[2] ?? m[3] ?? ""));
+}
+
+/**
+ * Every value of an attribute with this local name, prefixed or not: none replaces another. When
+ * the tag's quoting is broken, the values its text as written holds for that name are added too.
+ */
 function attrValues(el: Element, local: string): string[] {
-  return el.attrs.filter((a) => a.local === local).map((a) => a.value);
+  const values = el.attrs.filter((a) => a.local === local).map((a) => a.value);
+  if (el.raw !== null) values.push(...rawAttrValues(el.raw, local));
+  return values;
 }
 
 // ---------------------------------------------------------------------------
@@ -928,15 +955,9 @@ function isNotDialed(value: string): boolean {
   return /^\s*(?:mailto|https?|ftp):/i.test(value);
 }
 
-/**
- * The values of a telecom-shaped element that may be dialed: its `value` attributes that are not a
- * web or mail address, and, when its quoting is broken, the whole tag as written, since the value
- * may sit inside another attribute's quotes.
- */
+/** The values of a telecom-shaped element that may be dialed: not a web or mail address. */
 function dialedValues(el: Element): string[] {
-  const values = attrValues(el, "value").filter((v) => !isNotDialed(v));
-  if (el.raw !== null) values.push(decodeXml(el.raw));
-  return values;
+  return attrValues(el, "value").filter((v) => !isNotDialed(v));
 }
 
 /** The checks one element raises, given what its ancestors make of it. */

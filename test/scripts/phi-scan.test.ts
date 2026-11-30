@@ -582,6 +582,36 @@ describe("phi-scan ihe: markup that is not valid XML", () => {
     expectHit("x2.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
   });
 
+  it("reads a birth time, an id and an external identifier swallowed by an earlier quote", () => {
+    const born = v3Message('<birthTime nullFlavor="x value="19720315"/>');
+    expectHit("b1.xml", born, "birthTime@value", DOB_RULE, ["19720315"]);
+    const id = v3Message('<patient><id nullFlavor="x extension="ZX4471"/></patient>');
+    expectHit("b2.xml", id, "id@extension", ID_RULE, ["ZX4471"]);
+    const ssn = v3Message(
+      '<patientPerson><id root="2.16.840.1.113883.4.1" use="x extension="482039175"/></patientPerson>',
+    );
+    expectHit("b3.xml", ssn, "id@extension", SSN_RULE, ["482039175"]);
+    const ext = documentEntry(`<rim:ExternalIdentifier id="x value="ZX4471^^^${AUTH}"/>`);
+    expectHit("b4.xml", ext, "ExternalIdentifier@value", ID_RULE, ["ZX4471"]);
+  });
+
+  it("passes a web or mail address swallowed by an earlier quote", () => {
+    expectClean("b5.xml", v3Message('<telecom use="x value="https://example.com/12345678"/>'));
+    expectClean("b6.xml", v3Message('<telecom use="x value="mailto:a12345678@example.com"/>'));
+  });
+
+  it("reads a broken tag whose only sign is a quote with no name before it", () => {
+    // The closing quote of `use` is followed by a space, so only the stray quote after the
+    // phone number marks the tag broken.
+    const xml = v3Message('<telecom use="x value=" tel:+1-212-867-5309"/>');
+    expectHit("b7.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
+  it("reads a broken tag whose only sign is a value with no closing quote", () => {
+    const xml = v3Message('<telecom use="x value=tel:+1-212-867-5309/>');
+    expectHit("b8.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
+  });
+
   it("reads an unquoted attribute value that holds a `/`", () => {
     const xml = v3Message("<telecom value=tel:+1-212/867-5309/>");
     expectHit("x3.xml", xml, "telecom@value", PHONE_RULE, ["867-5309"]);
