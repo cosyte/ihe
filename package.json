@@ -126,7 +126,7 @@
     "@cosyte/vitest-config": "^0.1.6",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
-    "@types/node": "^22.0.0",
+    "@types/node": "^26.6.11",
     "fast-check": "4.10.3",
     "simple-git-hooks": "2.13.0",
     "tsx": "4.21.0",
