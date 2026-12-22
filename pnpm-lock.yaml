@@ -15,72 +15,72 @@ importers:
   .:
     devDependencies:
       '@arethetypeswrong/cli':
-        specifier: 0.18.4
-        version: 0.18.4
+        specifier: 0.18.6
+        version: 0.18.6
       '@changesets/cli':
-        specifier: 2.31.0
-        version: 2.31.0(@types/node@22.20.5)
+        specifier: 2.31.1
+        version: 2.31.1(@types/node@22.20.8)
       '@cosyte/eslint-config':
         specifier: ^0.1.4
-        version: 0.1.4(eslint@10.14.0)(typescript@5.9.3)
+        version: 0.1.6(eslint@10.14.0)(typescript@5.9.3)
       '@cosyte/prettier-config':
         specifier: ^0.1.2
-        version: 0.1.2
+        version: 0.1.4
       '@cosyte/process':
         specifier: ^0.1.8
-        version: 0.1.8(@types/node@22.20.5)(postcss@8.5.32)(tsx@4.21.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(yaml@2.9.1)
+        version: 0.1.11(@types/node@22.20.8)(postcss@8.5.35)(tsx@4.23.16)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))(yaml@2.9.1)
       '@cosyte/script-utils':
         specifier: ^0.1.19
-        version: 0.1.19
+        version: 0.1.21
       '@cosyte/test-utils':
         specifier: ^0.1.7
-        version: 0.1.7(fast-check@4.10.3)
+        version: 0.1.8(fast-check@4.11.1)
       '@cosyte/tsconfig':
         specifier: ^0.1.2
-        version: 0.1.2
+        version: 0.1.4
       '@cosyte/tsup-config':
         specifier: ^0.1.3
-        version: 0.1.3(tsup@9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1))
+        version: 0.1.6(tsup@9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1))
       '@cosyte/vitest-config':
         specifier: ^0.1.6
-        version: 0.1.6(@cosyte/script-utils@0.1.19)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)
+        version: 0.1.9(@cosyte/script-utils@0.1.21)(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(@stryker-mutator/vitest-runner@10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.0)
       '@stryker-mutator/core':
-        specifier: 10.1.1
-        version: 10.1.1(@types/node@22.20.5)
+        specifier: 10.2.0
+        version: 10.2.0(@types/node@22.20.8)
       '@stryker-mutator/vitest-runner':
-        specifier: 10.1.1
-        version: 10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0)
+        specifier: 10.2.0
+        version: 10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0)
       '@types/node':
         specifier: ^22.0.0
-        version: 22.20.5
+        version: 22.20.8
       fast-check:
-        specifier: 4.10.3
-        version: 4.10.3
+        specifier: 4.11.1
+        version: 4.11.1
       simple-git-hooks:
-        specifier: 2.13.0
-        version: 2.13.0
+        specifier: 2.14.0
+        version: 2.14.0
       tsx:
-        specifier: 4.21.0
-        version: 4.21.0
+        specifier: 4.23.16
+        version: 4.23.16
       typescript:
         specifier: 5.9.3
         version: 5.9.3
       vitest:
         specifier: 5.1.0
-        version: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+        version: 5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
 packages:
 
   '@andrewbranch/untar.js@1.0.4':
     resolution: {integrity: sha512-pVXSwPsLuw8IGLo2Di0EaOfsk+ntVvpkk942J/sHYIkwvtKUakEcPh7HBgZ6tuimgzKSEHgCvO4XgQ05DEbwDw==}
 
-  '@arethetypeswrong/cli@0.18.4':
-    resolution: {integrity: sha512-kNWo6LTzGAuLYPpJ7Sgo63whSUeeSuKMlYx6IBgzs4ONEG807gW4hSSENvpeCHzO2H2wIzG5EFl0OKBbqGBAyA==}
+  '@arethetypeswrong/cli@0.18.6':
+    resolution: {integrity: sha512-ajZVrYLevYHpVv2Hp5NA9H4Q6JfyWqpFPpFXKYw68pTuzhnI5carm3DXFGku1uoVOJhrK8aPWas8ZSYLzGUvcQ==}
     engines: {node: '>=20'}
     hasBin: true
 
-  '@arethetypeswrong/core@0.18.4':
-    resolution: {integrity: sha512-M5F0ePyN6h2Z6XxRiyIPqjGbltotXLjR0CKA0uKspsDu0QmgTNYvRb4RSQPMUs2ZXZHCCYpbaZbFbYOXLxCjUA==}
+  '@arethetypeswrong/core@0.18.5':
+    resolution: {integrity: sha512-9ytjzGwxjm9Uz7I9avfbt5vlQt6uk9uRRESzJjqrznl6WKvI6dwYTo+vJ3U02Wrq/mR3iql/PzhvHhKdJIAjDQ==}
     engines: {node: '>=20'}
 
   '@babel/code-frame@8.0.6':
@@ -324,8 +324,8 @@ packages:
   '@changesets/changelog-git@0.2.1':
     resolution: {integrity: sha512-x/xEleCFLH28c3bQeQIyeZf8lFXyDFVn1SgcBiR2Tw/r4IAWlk1fzxCEZ6NxQAjF2Nwtczoen3OA2qR+UawQ8Q==}
 
-  '@changesets/cli@2.31.0':
-    resolution: {integrity: sha512-AhI4enNTgHu2IZr6K4WZyf0EPch4XVMn1yOMFmCD9gsfBGqMYaHXls5HyDv6/CL5axVQABz68eG30eCtbr2wFg==}
+  '@changesets/cli@2.31.1':
+    resolution: {integrity: sha512-uO05WTcRBwuVOJVSW8Cmpqw6q0WDL53ajGCMyszutvOe5toOnunbpM4jZzf+qxBOz7i0AzopZ8diBuewjmF40w==}
     hasBin: true
 
   '@changesets/config@3.1.4':
@@ -374,45 +374,49 @@ packages:
     resolution: {integrity: sha512-ooWCrlZP11i8GImSjTHYHLkvFDP48nS4+204nGb1RiX/WXYHmJA2III9/e2DWVabCESdW7hBAEzHRqUn9OUVvQ==}
     engines: {node: '>=0.1.90'}
 
-  '@cosyte/eslint-config@0.1.4':
-    resolution: {integrity: sha512-o3qNe5RY+iRtA//OD3pokJmZ6lyQnr2FBZeWy6hhc9z39IpW3wINE5WHyqUuWfpzZOOy61s2zR5nIh4+ld061w==}
+  '@cosyte/eslint-config@0.1.6':
+    resolution: {integrity: sha512-AHQwYukyxqWeAjN/k+djHCCvGaJD4GV7L5AV8TjhN92QM+er5rNfmE7PXgIeIyHpdgdXoq6SydbNd62HWOF/GA==}
     engines: {node: '>=22.22.2'}
     peerDependencies:
       eslint: ^9.0.0 || ^10.0.0
       typescript: '>=5.0.0'
 
-  '@cosyte/prettier-config@0.1.2':
-    resolution: {integrity: sha512-bpcOjNAU+IBscFxZk7CBODgd7VRwOirg8LlffJLAQUTobI1JunbvAZa98u1BNv+/m5ILMGVNFopGW9HPNA2H5Q==}
+  '@cosyte/prettier-config@0.1.4':
+    resolution: {integrity: sha512-tu9c40Y7TUtzPrchsfSRqwRitSyIKZTYi8pN1/WerdLQQA/VbW8CJ5jsX347bSP2HVlF6pLW/sjkX2Zf9Fqe5w==}
+    engines: {node: '>=22.14'}
 
-  '@cosyte/process@0.1.8':
-    resolution: {integrity: sha512-tL/w7unrMHKt3eeAPNfbXGP+ReBPmCX2+sB3TgUek0Fbw/Xamx6iMVWMawzjLs7tYlXy6X5czZYoLum9ckEydA==}
+  '@cosyte/process@0.1.11':
+    resolution: {integrity: sha512-2PDw5HzXI0tgisSkgASoVIkERRSm/Nsi12HWb21raM+Qqh/Dof4oOYFurelPg243PJNfUAMMov7z7hYyfpIwsQ==}
     engines: {node: '>=22.22.2'}
     hasBin: true
 
-  '@cosyte/script-utils@0.1.19':
-    resolution: {integrity: sha512-6QZrF5Zl/REKbRtMHnV3yofcvmyF9+6E3/j5MSuWZoVsP3m2tGl3IwkK8aqYWKmq2h1Cc4Pw3yS6H/ucBTf7Kg==}
+  '@cosyte/script-utils@0.1.21':
+    resolution: {integrity: sha512-aOhUn78bfOYLmqrPFqnStzFKbhw/nGbsy0mhR0t7/RNEzy3Oya4Ut78qZxEPZgCOD52DgfBH4CGvTT0ayh9Cog==}
     engines: {node: '>=22.14'}
     hasBin: true
 
-  '@cosyte/test-utils@0.1.7':
-    resolution: {integrity: sha512-2kWqBKpUGnp+5pwFCD0KGZEj24PmKCNViuz+X0o+4CdJejgB9KpELgGVyECELcGSGkyAuEJPRhF6n3MET/0R+Q==}
+  '@cosyte/test-utils@0.1.8':
+    resolution: {integrity: sha512-bSVriLwZwOFSroBCg4y0ZvFOfGxT5s9vy+c1h8dxj8Bb2Z1a+VWgxHiDtNJPkZxx/igFy/TH670Tcj7hqkaP7A==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       fast-check: ^3.0.0 || ^4.0.0
 
-  '@cosyte/tsconfig@0.1.2':
-    resolution: {integrity: sha512-ZTWC9cgdccJwL+EWTEWCtJr/a87TTZWlegTZWHpN7LGW3rALE1glnffOFMVraj4XSUam+DuHVOdGmKF8BhJPlA==}
+  '@cosyte/tsconfig@0.1.4':
+    resolution: {integrity: sha512-B+eL5Mc1Gv/qYwmjbcWAIOcnogeHttQ2iwZMmfgDjHXvtCcrWR4tx1ZwhHNAJuyKbC3G+xfr5UMXKbT/sf3OKg==}
+    engines: {node: '>=22.14'}
 
-  '@cosyte/tsup-config@0.1.3':
-    resolution: {integrity: sha512-RddMDbVVbYFwlT2P4Oi1tDRvVF5yNj/fDKOgMSm1jXbZnU09F9vG1WHdtxsCKtprtK7/he97KqRm2GJKMujTXA==}
+  '@cosyte/tsup-config@0.1.6':
+    resolution: {integrity: sha512-XnnP5m5Otr56ZPvbLUGS6ojoQ8mBG15hkVy9wS4Ri2UtzwSf75eeE9s+H8L4AtYPP48Y6wvI/D6RMmnlsKpPsQ==}
+    engines: {node: '>=22.14'}
     peerDependencies:
       tsup: ^8.0.0 || ^9.0.0
 
-  '@cosyte/vitest-config@0.1.6':
-    resolution: {integrity: sha512-XxoDLfGpxbGUdeX4G+hxl/OvjbQR9x+yXk4fF9Y21xHrEF2PFfN9+rFcIKIh8KtPEubuZK5yCznfIqxloXlmfA==}
+  '@cosyte/vitest-config@0.1.9':
+    resolution: {integrity: sha512-yzS9xiMIGXCWk+qJr1mf0RpsiaeOg27KhORjRrFsaUZV1aHdtebvzKr3tO4rm4Jjkd+BQRkrpgTHCvdtuDIwCw==}
+    engines: {node: '>=22.14'}
     hasBin: true
     peerDependencies:
-      '@cosyte/script-utils': ^0.1.10
+      '@cosyte/script-utils': ^0.1.19
       '@stryker-mutator/core': ^10.0.0
       '@stryker-mutator/vitest-runner': ^10.0.0
       '@vitest/coverage-v8': ^4.0.0 || ^5.0.0
@@ -977,8 +981,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@rolldown/pluginutils@1.1.0':
-    resolution: {integrity: sha512-K+NU2HDCEem4sClgHH4ZZXwdJeNFkJo+hRk479DIwdIviAPN2hFJH1KHHwg8CxHQXvi0M5XY4deTXINfIiSG6w==}
+  '@rolldown/pluginutils@1.1.2':
+    resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
   '@rollup/rollup-android-arm-eabi@4.68.2':
     resolution: {integrity: sha512-ItKrNMkEL3hy85kLBXwB0+M6CWWVI8vr7RV+Eb7oDlQIMXLaiEhGfdaj5jAUadYn2v3nwzAhIRl/nLyjAqV9vQ==}
@@ -1153,31 +1157,31 @@ packages:
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
     engines: {node: '>=18'}
 
-  '@stryker-mutator/api@10.1.1':
-    resolution: {integrity: sha512-3s/ECsrD1Tf1WEB7amBk0HxjN7zgkabKvmqnI2C831rTNszJ6o2HoV9PVxtElDEWxb2+t4iavK5x25G+DTUOUA==}
+  '@stryker-mutator/api@10.2.0':
+    resolution: {integrity: sha512-Yx2Ypy24tOrs2zbsAf0YZ2IzXliZLa9ujZvUSi/66u2SqwZaLz9mwD9vKMm2RaOWESqvz06af/uDPYHpTN694w==}
     engines: {node: '>=22.0.0'}
 
-  '@stryker-mutator/core@10.1.1':
-    resolution: {integrity: sha512-4xJAOCw9utJMLyrTk9gINi434tBxnyuwt8lU/InyoKagKd2/zh/2ui7ncWoD0qZeJrxClYzblg8iUh5ewBAB3Q==}
+  '@stryker-mutator/core@10.2.0':
+    resolution: {integrity: sha512-FvvSY6v7E8fDAJVpKy1AToK/gDP7NHV1hihkNoBhpbg9+mXfx/dgMz7jXo9CUQCk2Kc5cm4CKR4MpXCGJPvMXA==}
     engines: {node: '>=22.0.0'}
     hasBin: true
 
-  '@stryker-mutator/instrumenter@10.1.1':
-    resolution: {integrity: sha512-Vyude2i8LhDciLV1q6J55KtdA7gZpRuMfZcBcmWV6hLHAvWocoPKnCKc5BlZt1mwGWkX3Olc0457I7Ue6F1WEg==}
+  '@stryker-mutator/instrumenter@10.2.0':
+    resolution: {integrity: sha512-GA2efjjrPL+Yh42ZJhP9Zo6vCLI9YHtY8tZEPs+4oBrL+wNu1ZA41gsl63o6FImDaBjUELMbIj7SM9haXPANXw==}
     engines: {node: '>=22.0.0'}
 
-  '@stryker-mutator/util@10.1.1':
-    resolution: {integrity: sha512-Z0zDzsmhoSykE1gT3DvD1knFxySgNMfBlpSSs1j87kWvjEMfeMqfLOk0bqEPRg/rTFIUNSEXLZapxePUhZmfZA==}
+  '@stryker-mutator/util@10.2.0':
+    resolution: {integrity: sha512-qO4brQ7IlXiQSBSh6hF9NRdNJ9jwBI4dX5+QS4Qq5DhXoMcW/2GWcEBMWHlEUzw4lcIR/lr7H4+8XQikymaOsg==}
 
-  '@stryker-mutator/vitest-runner@10.1.1':
-    resolution: {integrity: sha512-w/OmNt1vHD4Yeacy8Rxhl2Ue/9l662iyOW8XxM4rc9huixF6IySHW3cvhTs8JnMvG9tG7vS7ZZ52wUXx7xy1IQ==}
+  '@stryker-mutator/vitest-runner@10.2.0':
+    resolution: {integrity: sha512-SXQjy/nezu9W2bn6DszXuU6JMQYBLHs2w2l5T+JEkWjXyjYnkTPwqmGTuo6iyBNdfMxIEU3L4mLhiRzZpBmGLQ==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
-      '@stryker-mutator/core': 10.1.1
+      '@stryker-mutator/core': 10.2.0
       vitest: '>=2.0.0'
 
-  '@tybys/wasm-util@0.10.4':
-    resolution: {integrity: sha512-W3c4gRigFS0T/Ma4qIYF3GDAc5AQdHb1yL5znJT1Zv1YaD9Kitx656wBjvr19qbiosmZT8lWDM5BEMynUqX65A==}
+  '@tybys/wasm-util@0.10.5':
+    resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
 
   '@types/chai@5.2.3':
     resolution: {integrity: sha512-Mw558oeA9fFbv65/y4mHtXDs9bPnFMZAL/jxdPFUpOHHIXX91mcgEHbS5Lahr+pwZFR8A7GQleRWeI6cGFC2UA==}
@@ -1206,8 +1210,8 @@ packages:
   '@types/node@12.20.55':
     resolution: {integrity: sha512-J8xLz7q2OFulZ2cyGTLE1TbbZcjpno7FaN6zdJNrgAdrJ+DZzh/uFR6YrTb4C+nXakvud8Q4+rbhoIWlYQbUFQ==}
 
-  '@types/node@22.20.5':
-    resolution: {integrity: sha512-U2+DNr+wSjpsTS/wZGYHq7GcwfuSmKiKvoPvK22zwTlRhU91yOniN4qRR5KhIjvif7ysw/dz/hKmfDH0Ris4aA==}
+  '@types/node@22.20.8':
+    resolution: {integrity: sha512-HIbu2jGjtyPQptTmB/D/rtGXwdz5ZRxQ9AkMJCT/t7jNNg/+91X+pOBGV9/PC1Qt78QXrnptUfkssoDQyWgsAA==}
 
   '@types/unist@3.0.3':
     resolution: {integrity: sha512-ko/gIFJRv177XgZsZcBwnqJN5x/Gien8qNOn0D5bQU/zAzVf9Zt3BlcUiLqhV9y4ARk0GbT3tnUiPNgnTXzc/Q==}
@@ -1666,8 +1670,8 @@ packages:
   extendable-error@0.1.7:
     resolution: {integrity: sha512-UOiS2in6/Q0FK0R0q6UY9vYpQ21mr/Qn1KOnte7vsACuNJf514WvCCUHSRCPcgjPT2bAhNIJdlE6bVap1GKmeg==}
 
-  fast-check@4.10.3:
-    resolution: {integrity: sha512-SBaU6nhh+sXxb05r2IHAKfxnR/1Pu6MqtHYaewM1BY6V5xzOxOk+4yoWO7WfeeyZG1iArFE6/DO/7iLYMUuOJg==}
+  fast-check@4.11.1:
+    resolution: {integrity: sha512-Kj5b8mS4aSm19XLX0jMewF+uixh57G8Uw2kE5vhjXETUuJzAQ6r3j3c3intUplKjbw4q8nq9UkBHeSHw4gw5tA==}
     engines: {node: '>=12.17.0'}
 
   fast-deep-equal@3.1.3:
@@ -1777,9 +1781,6 @@ packages:
   get-stream@9.0.1:
     resolution: {integrity: sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA==}
     engines: {node: '>=18'}
-
-  get-tsconfig@4.14.3:
-    resolution: {integrity: sha512-++QEw4DIY7WGoukz+/+A/8dGYPT9l9yIadnmSgZ8Rjr3YVSVDipQSO9CdnJo9ePqFqUUqh+wk9uIaoiAwsiPkA==}
 
   glob-parent@5.1.2:
     resolution: {integrity: sha512-AOIgSQCepiJYwP3ARnGx+5VnTu2HBYdzbGP45eLw1vr3zB3vZLeyed1sC9hnbcOc9/SrMyM5RPQrkGz4aS9Zow==}
@@ -1940,6 +1941,9 @@ packages:
     resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
     engines: {node: '>=6'}
     hasBin: true
+
+  jsonc-parser@3.3.1:
+    resolution: {integrity: sha512-HUgH65KyejrUFPvHFPbqOY0rsFip3Bo5wb4ngvdi1EpCYWUQDC5V+Y7mZws+DLkr4M//zQJoanu1SP+87Dv1oQ==}
 
   jsonfile@4.0.0:
     resolution: {integrity: sha512-m6F1R3z8jjlf2imQHS2Qez5sjKWQzbuuhuJ/FKYFRZvPE3PuHcSMVZzfsLhGVOkfd20obL5SWEBew5ShlquNxg==}
@@ -2287,8 +2291,8 @@ packages:
       yaml:
         optional: true
 
-  postcss@8.5.32:
-    resolution: {integrity: sha512-LJlKCCAUFKOuZxipUdYw1NzIITEsPcgyOG9LkvRJvuKj/bRzbuRY0ARXvL0pWGpsZvn8jku+LMep2eU0seHp8g==}
+  postcss@8.5.35:
+    resolution: {integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==}
     engines: {node: ^10 || ^12 || >=14}
 
   prelude-ls@1.2.1:
@@ -2362,9 +2366,6 @@ packages:
     resolution: {integrity: sha512-qYg9KP24dD5qka9J47d0aVky0N+b4fTU89LN9iDnjB5waksiC49rvMB0PrUJQGoTmH50XPiqOvAjDfaijGxYZw==}
     engines: {node: '>=8'}
 
-  resolve-pkg-maps@1.0.0:
-    resolution: {integrity: sha512-seS2Tj26TBVOC2NIc2rOe2y2ZO7efxITtLZcGSOnHHNOQ7CkiUBfw0Iw2ck6xkIhPwLhKNLS8BO+hEpngQlqzw==}
-
   reusify@1.1.0:
     resolution: {integrity: sha512-g6QUff04oZpHs0eG5p83rFLhHeV00ug/Yf9nZM6fLeUrPguBTkTQOdpAWWspMh55TZfVQDPaN3NQJfbVRAxdIw==}
     engines: {iojs: '>=1.0.0', node: '>=0.10.0'}
@@ -2421,8 +2422,8 @@ packages:
     resolution: {integrity: sha512-bzyZ1e88w9O1iNJbKnOlvYTrWPDl46O1bG0D3XInv+9tkPrxrN8jUUTiFlDkkmKWgn1M6CfIA13SuGqOa9Korw==}
     engines: {node: '>=14'}
 
-  simple-git-hooks@2.13.0:
-    resolution: {integrity: sha512-N+goiLxlkHJlyaYEglFypzVNMaNplPAk5syu0+OPp/Bk6dwVoXF6FfOw2vO0Dp+JHsBaI+w6cm8TnFl2Hw6tDA==}
+  simple-git-hooks@2.14.0:
+    resolution: {integrity: sha512-kkTORPAuxQz2g1QUuN0J8yGWT28tjGBfPOdJ4xT7Vbeu30veKUZQIoID2qGgCDAakaQn59UeZJJ4cFGB8PVP2A==}
     hasBin: true
 
   skin-tone@2.0.0:
@@ -2436,6 +2437,10 @@ packages:
   source-map-js@1.2.2:
     resolution: {integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==}
     engines: {node: '>=0.10.0'}
+
+  source-map-js@1.3.0:
+    resolution: {integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==}
+    engines: {node: '>=6.0.0'}
 
   source-map@0.7.6:
     resolution: {integrity: sha512-i5uvt8C3ikiWeNZSVZNWcfZPItFQOsYTUAOkcUPGd8DqDy1uOUikjt5dG+uRlwyvR108Fb9DOd4GvXfT0N2/uQ==}
@@ -2565,8 +2570,8 @@ packages:
       typescript:
         optional: true
 
-  tsx@4.21.0:
-    resolution: {integrity: sha512-5C1sg4USs1lfG0GFb2RLXsdpXqBSEhAaA/0kPL01wxzpMqLILNxIxIOKiILz+cdg/pLnOUxFYOR5yhHU666wbw==}
+  tsx@4.23.16:
+    resolution: {integrity: sha512-AdAQF29QXfohymtFo7DAJVTfkiWrfPNVxlfs0vrS9Sly/FZfPBJRG308k51LNHY6lxPCdjIlxKwCGVY2kyqmKA==}
     engines: {node: '>=18.0.0'}
     hasBin: true
 
@@ -2794,9 +2799,9 @@ snapshots:
 
   '@andrewbranch/untar.js@1.0.4': {}
 
-  '@arethetypeswrong/cli@0.18.4':
+  '@arethetypeswrong/cli@0.18.6':
     dependencies:
-      '@arethetypeswrong/core': 0.18.4
+      '@arethetypeswrong/core': 0.18.5
       chalk: 4.1.2
       cli-table3: 0.6.5
       commander: 10.0.1
@@ -2804,7 +2809,7 @@ snapshots:
       marked-terminal: 7.3.1(marked@9.1.6)
       semver: 7.8.6
 
-  '@arethetypeswrong/core@0.18.4':
+  '@arethetypeswrong/core@0.18.5':
     dependencies:
       '@andrewbranch/untar.js': 1.0.4
       '@loaderkit/resolve': 1.0.6
@@ -2825,12 +2830,12 @@ snapshots:
   '@babel/core@8.0.10':
     dependencies:
       '@babel/code-frame': 8.0.6
-      '@babel/generator': 8.0.10
+      '@babel/generator': 8.1.4
       '@babel/helper-compilation-targets': 8.0.7
       '@babel/helpers': 8.1.4
-      '@babel/parser': 8.0.10
+      '@babel/parser': 8.1.3
       '@babel/template': 8.1.2
-      '@babel/traverse': 8.0.10
+      '@babel/traverse': 8.1.4
       '@babel/types': 8.1.3
       '@types/gensync': 1.0.5
       convert-source-map: 2.0.0
@@ -2843,7 +2848,7 @@ snapshots:
 
   '@babel/generator@8.0.10':
     dependencies:
-      '@babel/parser': 8.0.10
+      '@babel/parser': 8.1.3
       '@babel/types': 8.1.3
       '@jridgewell/gen-mapping': 0.4.0-beta.0
       '@jridgewell/trace-mapping': 0.3.31
@@ -2892,7 +2897,7 @@ snapshots:
 
   '@babel/helper-module-imports@8.0.0':
     dependencies:
-      '@babel/traverse': 8.0.10
+      '@babel/traverse': 8.1.4
       '@babel/types': 8.1.3
 
   '@babel/helper-module-transforms@8.1.4(@babel/core@8.0.10)':
@@ -3051,9 +3056,9 @@ snapshots:
   '@babel/traverse@8.0.10':
     dependencies:
       '@babel/code-frame': 8.0.6
-      '@babel/generator': 8.0.10
+      '@babel/generator': 8.1.4
       '@babel/helper-globals': 8.0.6
-      '@babel/parser': 8.0.10
+      '@babel/parser': 8.1.3
       '@babel/template': 8.1.2
       '@babel/types': 8.1.3
       obug: 3.0.0
@@ -3123,7 +3128,7 @@ snapshots:
     dependencies:
       '@changesets/types': 6.1.0
 
-  '@changesets/cli@2.31.0(@types/node@22.20.5)':
+  '@changesets/cli@2.31.1(@types/node@22.20.8)':
     dependencies:
       '@changesets/apply-release-plan': 7.1.1
       '@changesets/assemble-release-plan': 6.0.10
@@ -3139,7 +3144,7 @@ snapshots:
       '@changesets/should-skip-package': 0.1.2
       '@changesets/types': 6.1.0
       '@changesets/write': 0.4.0
-      '@inquirer/external-editor': 1.0.3(@types/node@22.20.5)
+      '@inquirer/external-editor': 1.0.3(@types/node@22.20.8)
       '@manypkg/get-packages': 1.1.3
       ansi-colors: 4.1.3
       enquirer: 2.4.1
@@ -3240,7 +3245,7 @@ snapshots:
   '@colors/colors@1.5.0':
     optional: true
 
-  '@cosyte/eslint-config@0.1.4(eslint@10.14.0)(typescript@5.9.3)':
+  '@cosyte/eslint-config@0.1.6(eslint@10.14.0)(typescript@5.9.3)':
     dependencies:
       '@eslint/js': 10.0.1(eslint@10.14.0)
       eslint: 10.14.0
@@ -3251,18 +3256,18 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@cosyte/prettier-config@0.1.2': {}
+  '@cosyte/prettier-config@0.1.4': {}
 
-  '@cosyte/process@0.1.8(@types/node@22.20.5)(postcss@8.5.32)(tsx@4.21.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(yaml@2.9.1)':
+  '@cosyte/process@0.1.11(@types/node@22.20.8)(postcss@8.5.35)(tsx@4.23.16)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))(yaml@2.9.1)':
     dependencies:
       '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
       eslint: 10.14.0
       prettier: 3.9.10
-      tsup: 9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1)
+      tsup: 9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1)
       typedoc: 0.28.20(typescript@5.9.3)
       typedoc-plugin-markdown: 4.14.1(typedoc@0.28.20(typescript@5.9.3))
       typescript: 5.9.3
-      vitest: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+      vitest: 5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
     transitivePeerDependencies:
       - '@edge-runtime/vm'
       - '@microsoft/api-extractor'
@@ -3285,27 +3290,27 @@ snapshots:
       - vite
       - yaml
 
-  '@cosyte/script-utils@0.1.19': {}
+  '@cosyte/script-utils@0.1.21': {}
 
-  '@cosyte/test-utils@0.1.7(fast-check@4.10.3)':
+  '@cosyte/test-utils@0.1.8(fast-check@4.11.1)':
     dependencies:
-      fast-check: 4.10.3
+      fast-check: 4.11.1
 
-  '@cosyte/tsconfig@0.1.2': {}
+  '@cosyte/tsconfig@0.1.4': {}
 
-  '@cosyte/tsup-config@0.1.3(tsup@9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1))':
+  '@cosyte/tsup-config@0.1.6(tsup@9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1))':
     dependencies:
-      tsup: 9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1)
+      tsup: 9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1)
 
-  '@cosyte/vitest-config@0.1.6(@cosyte/script-utils@0.1.19)(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))(vitest@5.1.0)':
+  '@cosyte/vitest-config@0.1.9(@cosyte/script-utils@0.1.21)(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(@stryker-mutator/vitest-runner@10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0))(@vitest/coverage-v8@5.1.0)(typescript@5.9.3)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))(vitest@5.1.0)':
     dependencies:
       '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
-      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1)
-      vitest: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+      vite: 8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
+      vitest: 5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
     optionalDependencies:
-      '@cosyte/script-utils': 0.1.19
-      '@stryker-mutator/core': 10.1.1(@types/node@22.20.5)
-      '@stryker-mutator/vitest-runner': 10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0)
+      '@cosyte/script-utils': 0.1.21
+      '@stryker-mutator/core': 10.2.0(@types/node@22.20.8)
+      '@stryker-mutator/vitest-runner': 10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0)
       typescript: 5.9.3
 
   '@emnapi/core@2.0.0-beta.2':
@@ -3489,130 +3494,130 @@ snapshots:
 
   '@inquirer/ansi@2.1.1': {}
 
-  '@inquirer/checkbox@5.3.1(@types/node@22.20.5)':
+  '@inquirer/checkbox@5.3.1(@types/node@22.20.8)':
     dependencies:
       '@inquirer/ansi': 2.1.1
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/confirm@6.4.1(@types/node@22.20.5)':
+  '@inquirer/confirm@6.4.1(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/core@12.1.1(@types/node@22.20.5)':
+  '@inquirer/core@12.1.1(@types/node@22.20.8)':
     dependencies:
       '@inquirer/ansi': 2.1.1
       '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
       cli-width: 4.1.0
       fast-string-width: 3.0.2
       fast-wrap-ansi: 0.2.2
       mute-stream: 3.0.0
       signal-exit: 4.1.0
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/editor@5.5.0(@types/node@22.20.5)':
+  '@inquirer/editor@5.5.0(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/external-editor': 3.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/external-editor': 3.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/expand@5.2.1(@types/node@22.20.5)':
+  '@inquirer/expand@5.2.1(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/external-editor@1.0.3(@types/node@22.20.5)':
-    dependencies:
-      chardet: 2.2.0
-      iconv-lite: 0.7.3
-    optionalDependencies:
-      '@types/node': 22.20.5
-
-  '@inquirer/external-editor@3.1.1(@types/node@22.20.5)':
+  '@inquirer/external-editor@1.0.3(@types/node@22.20.8)':
     dependencies:
       chardet: 2.2.0
       iconv-lite: 0.7.3
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
+
+  '@inquirer/external-editor@3.1.1(@types/node@22.20.8)':
+    dependencies:
+      chardet: 2.2.0
+      iconv-lite: 0.7.3
+    optionalDependencies:
+      '@types/node': 22.20.8
 
   '@inquirer/figures@2.1.1': {}
 
-  '@inquirer/input@5.2.1(@types/node@22.20.5)':
+  '@inquirer/input@5.2.1(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/number@4.3.1(@types/node@22.20.5)':
+  '@inquirer/number@4.3.1(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/password@5.3.1(@types/node@22.20.5)':
-    dependencies:
-      '@inquirer/ansi': 2.1.1
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
-    optionalDependencies:
-      '@types/node': 22.20.5
-
-  '@inquirer/prompts@8.8.1(@types/node@22.20.5)':
-    dependencies:
-      '@inquirer/checkbox': 5.3.1(@types/node@22.20.5)
-      '@inquirer/confirm': 6.4.1(@types/node@22.20.5)
-      '@inquirer/editor': 5.5.0(@types/node@22.20.5)
-      '@inquirer/expand': 5.2.1(@types/node@22.20.5)
-      '@inquirer/input': 5.2.1(@types/node@22.20.5)
-      '@inquirer/number': 4.3.1(@types/node@22.20.5)
-      '@inquirer/password': 5.3.1(@types/node@22.20.5)
-      '@inquirer/rawlist': 5.4.1(@types/node@22.20.5)
-      '@inquirer/search': 4.4.1(@types/node@22.20.5)
-      '@inquirer/select': 5.3.1(@types/node@22.20.5)
-    optionalDependencies:
-      '@types/node': 22.20.5
-
-  '@inquirer/rawlist@5.4.1(@types/node@22.20.5)':
-    dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
-    optionalDependencies:
-      '@types/node': 22.20.5
-
-  '@inquirer/search@4.4.1(@types/node@22.20.5)':
-    dependencies:
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
-    optionalDependencies:
-      '@types/node': 22.20.5
-
-  '@inquirer/select@5.3.1(@types/node@22.20.5)':
+  '@inquirer/password@5.3.1(@types/node@22.20.8)':
     dependencies:
       '@inquirer/ansi': 2.1.1
-      '@inquirer/core': 12.1.1(@types/node@22.20.5)
-      '@inquirer/figures': 2.1.1
-      '@inquirer/type': 4.3.1(@types/node@22.20.5)
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
 
-  '@inquirer/type@4.3.1(@types/node@22.20.5)':
+  '@inquirer/prompts@8.8.1(@types/node@22.20.8)':
+    dependencies:
+      '@inquirer/checkbox': 5.3.1(@types/node@22.20.8)
+      '@inquirer/confirm': 6.4.1(@types/node@22.20.8)
+      '@inquirer/editor': 5.5.0(@types/node@22.20.8)
+      '@inquirer/expand': 5.2.1(@types/node@22.20.8)
+      '@inquirer/input': 5.2.1(@types/node@22.20.8)
+      '@inquirer/number': 4.3.1(@types/node@22.20.8)
+      '@inquirer/password': 5.3.1(@types/node@22.20.8)
+      '@inquirer/rawlist': 5.4.1(@types/node@22.20.8)
+      '@inquirer/search': 4.4.1(@types/node@22.20.8)
+      '@inquirer/select': 5.3.1(@types/node@22.20.8)
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
+
+  '@inquirer/rawlist@5.4.1(@types/node@22.20.8)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
+    optionalDependencies:
+      '@types/node': 22.20.8
+
+  '@inquirer/search@4.4.1(@types/node@22.20.8)':
+    dependencies:
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
+    optionalDependencies:
+      '@types/node': 22.20.8
+
+  '@inquirer/select@5.3.1(@types/node@22.20.8)':
+    dependencies:
+      '@inquirer/ansi': 2.1.1
+      '@inquirer/core': 12.1.1(@types/node@22.20.8)
+      '@inquirer/figures': 2.1.1
+      '@inquirer/type': 4.3.1(@types/node@22.20.8)
+    optionalDependencies:
+      '@types/node': 22.20.8
+
+  '@inquirer/type@4.3.1(@types/node@22.20.8)':
+    optionalDependencies:
+      '@types/node': 22.20.8
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -3665,7 +3670,7 @@ snapshots:
     dependencies:
       '@emnapi/core': 2.0.0-beta.2
       '@emnapi/runtime': 2.0.0-beta.2
-      '@tybys/wasm-util': 0.10.4
+      '@tybys/wasm-util': 0.10.5
     optional: true
 
   '@nodelib/fs.scandir@2.1.5':
@@ -3734,7 +3739,7 @@ snapshots:
   '@rolldown/binding-win32-x64-msvc@1.2.19':
     optional: true
 
-  '@rolldown/pluginutils@1.1.0': {}
+  '@rolldown/pluginutils@1.1.2': {}
 
   '@rollup/rollup-android-arm-eabi@4.68.2':
     optional: true
@@ -3842,19 +3847,19 @@ snapshots:
 
   '@sindresorhus/merge-streams@4.0.0': {}
 
-  '@stryker-mutator/api@10.1.1':
+  '@stryker-mutator/api@10.2.0':
     dependencies:
       mutation-testing-metrics: 3.8.4
       mutation-testing-report-schema: 3.8.4
       tslib: 2.8.1
       typed-inject: 5.0.0
 
-  '@stryker-mutator/core@10.1.1(@types/node@22.20.5)':
+  '@stryker-mutator/core@10.2.0(@types/node@22.20.8)':
     dependencies:
-      '@inquirer/prompts': 8.8.1(@types/node@22.20.5)
-      '@stryker-mutator/api': 10.1.1
-      '@stryker-mutator/instrumenter': 10.1.1
-      '@stryker-mutator/util': 10.1.1
+      '@inquirer/prompts': 8.8.1(@types/node@22.20.8)
+      '@stryker-mutator/api': 10.2.0
+      '@stryker-mutator/instrumenter': 10.2.0
+      '@stryker-mutator/util': 10.2.0
       ajv: 8.20.0
       chalk: 5.6.2
       commander: 14.0.3
@@ -3862,6 +3867,7 @@ snapshots:
       emoji-regex: 10.6.0
       execa: 9.6.1
       json-rpc-2.0: 1.8.1
+      jsonc-parser: 3.3.1
       lodash.groupby: 4.6.0
       minimatch: 10.2.6
       mutation-server-protocol: 0.4.1
@@ -3880,7 +3886,7 @@ snapshots:
     transitivePeerDependencies:
       - '@types/node'
 
-  '@stryker-mutator/instrumenter@10.1.1':
+  '@stryker-mutator/instrumenter@10.2.0':
     dependencies:
       '@babel/core': 8.0.10
       '@babel/generator': 8.0.10
@@ -3890,25 +3896,25 @@ snapshots:
       '@babel/preset-react': 8.0.1(@babel/core@8.0.10)
       '@babel/preset-typescript': 8.0.7(@babel/core@8.0.10)
       '@babel/traverse': 8.0.10
-      '@stryker-mutator/api': 10.1.1
-      '@stryker-mutator/util': 10.1.1
+      '@stryker-mutator/api': 10.2.0
+      '@stryker-mutator/util': 10.2.0
       angular-html-parser: 10.11.0
       semver: 7.8.6
       tslib: 2.8.1
       weapon-regex: 2.0.6
 
-  '@stryker-mutator/util@10.1.1': {}
+  '@stryker-mutator/util@10.2.0': {}
 
-  '@stryker-mutator/vitest-runner@10.1.1(@stryker-mutator/core@10.1.1(@types/node@22.20.5))(vitest@5.1.0)':
+  '@stryker-mutator/vitest-runner@10.2.0(@stryker-mutator/core@10.2.0(@types/node@22.20.8))(vitest@5.1.0)':
     dependencies:
-      '@stryker-mutator/api': 10.1.1
-      '@stryker-mutator/core': 10.1.1(@types/node@22.20.5)
-      '@stryker-mutator/util': 10.1.1
+      '@stryker-mutator/api': 10.2.0
+      '@stryker-mutator/core': 10.2.0(@types/node@22.20.8)
+      '@stryker-mutator/util': 10.2.0
       semver: 7.8.6
       tslib: 2.8.1
-      vitest: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+      vitest: 5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
-  '@tybys/wasm-util@0.10.4':
+  '@tybys/wasm-util@0.10.5':
     dependencies:
       tslib: 2.9.1
     optional: true
@@ -3936,7 +3942,7 @@ snapshots:
 
   '@types/node@12.20.55': {}
 
-  '@types/node@22.20.5':
+  '@types/node@22.20.8':
     dependencies:
       undici-types: 6.21.0
 
@@ -4043,7 +4049,7 @@ snapshots:
       obug: 3.0.0
       std-env: 4.3.0
       tinyrainbow: 3.2.0
-      vitest: 5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+      vitest: 5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
 
   '@vitest/istanbul-lib-coverage@2.1.0': {}
 
@@ -4051,14 +4057,14 @@ snapshots:
     dependencies:
       '@vitest/istanbul-lib-coverage': 2.1.0
 
-  '@vitest/mocker@5.1.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))':
+  '@vitest/mocker@5.1.0(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.0
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1)
+      vite: 8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
 
   '@vitest/spy@5.1.0': {}
 
@@ -4445,7 +4451,7 @@ snapshots:
 
   extendable-error@0.1.7: {}
 
-  fast-check@4.10.3:
+  fast-check@4.11.1:
     dependencies:
       pure-rand: 8.4.2
 
@@ -4567,10 +4573,6 @@ snapshots:
       '@sec-ant/readable-stream': 0.4.1
       is-stream: 4.0.1
 
-  get-tsconfig@4.14.3:
-    dependencies:
-      resolve-pkg-maps: 1.0.0
-
   glob-parent@5.1.2:
     dependencies:
       is-glob: 4.0.3
@@ -4684,6 +4686,8 @@ snapshots:
   json-stable-stringify-without-jsonify@1.0.1: {}
 
   json5@2.2.3: {}
+
+  jsonc-parser@3.3.1: {}
 
   jsonfile@4.0.0:
     optionalDependencies:
@@ -4964,19 +4968,19 @@ snapshots:
       mlly: 1.8.2
       pathe: 2.0.3
 
-  postcss-load-config@6.0.1(postcss@8.5.32)(tsx@4.21.0)(yaml@2.9.1):
+  postcss-load-config@6.0.1(postcss@8.5.35)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lilconfig: 3.1.5
     optionalDependencies:
-      postcss: 8.5.32
-      tsx: 4.21.0
+      postcss: 8.5.35
+      tsx: 4.23.16
       yaml: 2.9.1
 
-  postcss@8.5.32:
+  postcss@8.5.35:
     dependencies:
       nanoid: 3.3.20
       picocolors: 1.1.1
-      source-map-js: 1.2.2
+      source-map-js: 1.3.0
 
   prelude-ls@1.2.1: {}
 
@@ -5026,14 +5030,12 @@ snapshots:
 
   resolve-from@5.0.0: {}
 
-  resolve-pkg-maps@1.0.0: {}
-
   reusify@1.1.0: {}
 
   rolldown@1.2.19:
     dependencies:
       '@oxc-project/types': 0.156.0
-      '@rolldown/pluginutils': 1.1.0
+      '@rolldown/pluginutils': 1.1.2
     optionalDependencies:
       '@rolldown/binding-android-arm-eabi': 1.2.19
       '@rolldown/binding-android-arm64': 1.2.19
@@ -5132,7 +5134,7 @@ snapshots:
 
   signal-exit@4.1.0: {}
 
-  simple-git-hooks@2.13.0: {}
+  simple-git-hooks@2.14.0: {}
 
   skin-tone@2.0.0:
     dependencies:
@@ -5141,6 +5143,8 @@ snapshots:
   slash@3.0.0: {}
 
   source-map-js@1.2.2: {}
+
+  source-map-js@1.3.0: {}
 
   source-map@0.7.6: {}
 
@@ -5240,7 +5244,7 @@ snapshots:
 
   tslib@2.9.1: {}
 
-  tsup@9.0.0(postcss@8.5.32)(tsx@4.21.0)(typescript@5.9.3)(yaml@2.9.1):
+  tsup@9.0.0(postcss@8.5.35)(tsx@4.23.16)(typescript@5.9.3)(yaml@2.9.1):
     dependencies:
       bundle-require: 5.1.0(esbuild@0.28.2)
       cac: 7.1.0
@@ -5251,7 +5255,7 @@ snapshots:
       joycon: 3.1.1
       obug: 3.0.0
       picocolors: 1.1.1
-      postcss-load-config: 6.0.1(postcss@8.5.32)(tsx@4.21.0)(yaml@2.9.1)
+      postcss-load-config: 6.0.1(postcss@8.5.35)(tsx@4.23.16)(yaml@2.9.1)
       resolve-from: 5.0.0
       rollup: 4.68.2
       source-map-js: 1.2.2
@@ -5260,17 +5264,16 @@ snapshots:
       tinyglobby: 0.2.17
       tree-kill: 1.2.2
     optionalDependencies:
-      postcss: 8.5.32
+      postcss: 8.5.35
       typescript: 5.9.3
     transitivePeerDependencies:
       - jiti
       - tsx
       - yaml
 
-  tsx@4.21.0:
+  tsx@4.23.16:
     dependencies:
       esbuild: 0.28.2
-      get-tsconfig: 4.14.3
     optionalDependencies:
       fsevents: 2.3.3
 
@@ -5346,24 +5349,24 @@ snapshots:
 
   verkit@0.5.0: {}
 
-  vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1):
+  vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
-      postcss: 8.5.32
+      postcss: 8.5.35
       rolldown: 1.2.19
       tinyglobby: 0.2.17
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
       esbuild: 0.28.2
       fsevents: 2.3.3
-      tsx: 4.21.0
+      tsx: 4.23.16
       yaml: 2.9.1
 
-  vitest@5.1.0(@types/node@22.20.5)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1)):
+  vitest@5.1.0(@types/node@22.20.8)(@vitest/coverage-v8@5.1.0)(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.0(vite@8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1))
+      '@vitest/mocker': 5.1.0(vite@8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -5374,10 +5377,10 @@ snapshots:
       tinybench: 6.2.3
       tinyexec: 1.3.1
       tinyglobby: 0.2.17
-      vite: 8.3.8(@types/node@22.20.5)(esbuild@0.28.2)(tsx@4.21.0)(yaml@2.9.1)
+      vite: 8.3.8(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)(yaml@2.9.1)
       why-is-node-running: 3.2.1
     optionalDependencies:
-      '@types/node': 22.20.5
+      '@types/node': 22.20.8
       '@vitest/coverage-v8': 5.1.0(vitest@5.1.0)
     transitivePeerDependencies:
       - msw
