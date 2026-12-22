@@ -226,6 +226,9 @@ describe("phi-scan starter: the override-log gate", () => {
 // The command itself, and that it agrees with the function most cases call
 // ---------------------------------------------------------------------------
 
+/** Whether the suite runs under Deno, as one CI job does. */
+const ON_DENO = "Deno" in globalThis;
+
 /** A line the floor reports, for the throwaway repositories below. */
 const VIOLATOR = "patient ssn 123-45-6789 on file\n";
 
@@ -295,6 +298,8 @@ describe("phi-scan: the command and `scan` agree", () => {
     // The engine is a static import, so the runtime ends the process before the scan starts. It
     // blocks the commit, though 1 also means hits.
     const repo = makeRepo();
+    // Empty, and there so that Bun looks no further: with no such directory it installs the package.
+    mkdirSync(join(repo, "node_modules"));
     writeFileSync(join(repo, "package.json"), '{ "type": "module" }\n');
     const script = join(repo, "scripts", "phi-scan.ts");
     copyFileSync(SCANNER_PATH, script);
@@ -307,20 +312,24 @@ describe("phi-scan: the command and `scan` agree", () => {
 
   // The script decides whether it is the command by comparing paths. If it decided wrongly it would
   // scan nothing and exit 0, which is "clean", so each other way to name it runs over a violator.
-  it("still scans when it is started through a symbolic link (skipped where Windows refuses one)", ({
-    skip,
-  }) => {
-    const repo = makeRepo();
-    writeFileSync(join(repo, "src", "violator.ts"), VIOLATOR);
-    const script = join(mkdtempSync(join(dir, "link-")), "linked-phi-scan.ts");
-    linkOrSkip(script, skip);
-    const r = spawnScanner([], { cwd: repo, script });
-    expect(r.code, `stderr: ${r.stderr}`).toBe(1);
-    expect(r.stderr).toContain("HIT: src/violator.ts");
-    expect(r).toEqual(scanInProcess(repo, []));
-  });
+  //
+  // Skipped on Deno, where neither way reaches the comparison: Deno looks for the engine beside the
+  // link and does not find it, and will not start a file named without its extension.
+  it.skipIf(ON_DENO)(
+    "still scans when it is started through a symbolic link (skipped where Windows refuses one)",
+    ({ skip }) => {
+      const repo = makeRepo();
+      writeFileSync(join(repo, "src", "violator.ts"), VIOLATOR);
+      const script = join(mkdtempSync(join(dir, "link-")), "linked-phi-scan.ts");
+      linkOrSkip(script, skip);
+      const r = spawnScanner([], { cwd: repo, script });
+      expect(r.code, `stderr: ${r.stderr}`).toBe(1);
+      expect(r.stderr).toContain("HIT: src/violator.ts");
+      expect(r).toEqual(scanInProcess(repo, []));
+    },
+  );
 
-  it("still scans when it is started by its path without the extension", () => {
+  it.skipIf(ON_DENO)("still scans when it is started by its path without the extension", () => {
     const repo = makeRepo();
     writeFileSync(join(repo, "src", "violator.ts"), VIOLATOR);
     const r = spawnScanner([], { cwd: repo, script: SCANNER_PATH.replace(/\.ts$/, "") });
