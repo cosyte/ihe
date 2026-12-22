@@ -1366,7 +1366,7 @@ serializeIhe(parseIhe(raw), { normalize: true }); // => '<note kind="a">\n  A &a
 
 ### VERSION
 
-> `const` **VERSION**: `string` = `"0.0.0"`
+> `const` **VERSION**: `string` = `"0.1.0"`
 
 Library version string, the same as `package.json#version`. The `version` script writes it
 (`cosyte-process sync-version`) in the commit that bumps the version, and `test/version.test.ts`

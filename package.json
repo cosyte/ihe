@@ -1,6 +1,6 @@
 {
   "name": "@cosyte/ihe",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "IHE cross-community exchange parser and serializer for Node.js and TypeScript: lenient on parse, with stable warning codes, and faithful on emit.",
   "keywords": [
     "ihe",
