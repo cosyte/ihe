@@ -65,4 +65,4 @@ export { serializeIhe, type IheSerializeOptions } from "./serialize/serialize.js
  * typeof VERSION; // => "string"
  * ```
  */
-export const VERSION: string = "0.0.0";
+export const VERSION: string = "0.1.0";
