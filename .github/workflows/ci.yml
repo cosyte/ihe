@@ -29,7 +29,7 @@ jobs:
   # cross-cutting SSN/email shapes until you add structured, field-level detection for this
   # standard's PHI (see the STARTER banner in scripts/phi-scan.ts).
   ci:
-    uses: cosyte/.github/.github/workflows/ci.yml@e904fd07a0139eba7f4621d32f9a44d74a7662e6 # trial, not to be merged
+    uses: cosyte/.github/.github/workflows/ci.yml@b1e5222f9bf2377a07b2f4690d3808ab863cc043 # trial, not to be merged
     with:
       node-versions: '["22", "24", "26"]'
       os: '["ubuntu-latest", "windows-latest", "macos-latest"]'
