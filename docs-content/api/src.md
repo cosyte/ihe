@@ -1211,7 +1211,7 @@ The frozen profile.
 
 #### Throws
 
-When the name or an expected warning is refused.
+`IheProfileError` When the name or an expected warning is refused.
 
 #### Example
 
@@ -1264,7 +1264,7 @@ The deep-frozen document, with the warnings on it.
 
 #### Throws
 
-On a fatal code, and under `strict: true` at the first warning.
+`IheParseError` On a fatal code, and under `strict: true` at the first warning.
 
 #### Example
 
