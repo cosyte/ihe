@@ -28,8 +28,7 @@ function coverageFloor(): CoverageFloor {
     return value;
   };
   return {
-    // TRIAL, NOT TO BE MERGED: no coverage run on Windows can reach this.
-    lines: process.platform === "win32" ? 101 : metric("lines"),
+    lines: metric("lines"),
     branches: metric("branches"),
     functions: metric("functions"),
     statements: metric("statements"),
